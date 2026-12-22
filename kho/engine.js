@@ -4,7 +4,8 @@
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
-const csvCell = (v) => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replaceAll('"', '""')}"` : String(v ?? '');
+// a leading = + - @ in typed text would run as a formula when the file is opened in Excel
+export const csvCell = (v) => { const s = typeof v === 'string' && /^[=+\-@\t]/.test(v) ? "'" + v : String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
 const ok = (status, body) => ({ status, body });
 
 export function createEngine({ db, config, seed, demoEnabled }) {
@@ -54,6 +55,9 @@ export function createEngine({ db, config, seed, demoEnabled }) {
     id TEXT PRIMARY KEY, supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
     document_id TEXT REFERENCES documents(id), amount INTEGER NOT NULL, method TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '', occurred_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0);
+  CREATE INDEX IF NOT EXISTS document_lines_document ON document_lines(document_id);
+  CREATE INDEX IF NOT EXISTS ledger_document ON ledger(document_id);
+  CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 `);
 
@@ -62,10 +66,13 @@ const now = () => new Date().toISOString();
 
 const bad = (message) => new HttpError(400, message);
 
+let depth = 0; // nested calls join the outer transaction, so a whole request is all or nothing
 function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
+  if (depth) return fn();
+  db.exec('BEGIN IMMEDIATE'); depth = 1;
   try { const out = fn(); db.exec('COMMIT'); return out; }
   catch (error) { db.exec('ROLLBACK'); throw error; }
+  finally { depth = 0; }
 }
 
 const clean = (args) => args.map((a) => a === undefined ? null : typeof a === 'boolean' ? Number(a) : a);
@@ -92,9 +99,14 @@ function qty(value, label, { allowZero = false } = {}) {
   return n;
 }
 function nextCode(table, prefix, column = 'code') {
-  const rows = all(`SELECT ${column} AS c FROM ${table} WHERE ${column} LIKE ?`, prefix + '%');
-  const max = rows.reduce((m, r) => Math.max(m, Number(/^\D*(\d+)$/.exec(r.c)?.[1] ?? 0)), 0);
-  return prefix + String(max + 1).padStart(table === 'documents' ? 6 : 4, '0');
+  return prefix + String(nextSerial(table, column, prefix)).padStart(table === 'documents' ? 6 : 4, '0');
+}
+// The highest number in use plus one, or one above the last number ever given out: a deleted draft's number is not reused.
+function nextSerial(table, column, prefix) {
+  const top = one(`SELECT max(CAST(substr(${column},?) AS INTEGER)) AS n FROM ${table} WHERE substr(${column},1,?)=? AND substr(${column},?) GLOB '[0-9]*' AND substr(${column},?) NOT GLOB '*[^0-9]*'`, prefix.length + 1, prefix.length, prefix, prefix.length + 1, prefix.length + 1)?.n ?? 0;
+  const n = Math.max(top, one('SELECT value FROM counters WHERE key=?', `${table}:${prefix}`)?.value ?? 0) + 1;
+  run('INSERT INTO counters VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `${table}:${prefix}`, n);
+  return n;
 }
 const prefixFor = (key) => config.numbering?.[key] ?? key.slice(0, 2).toUpperCase();
 
@@ -352,9 +364,9 @@ function stock(params) {
   if (params.get('category')) { where.push('c.name=?'); args.push(params.get('category')); }
   let rows = all(`SELECT i.id,i.code,i.name,i.unit,i.cost,i.price,i.min_stock,c.name AS category, ${qtyExpr} AS qty
     FROM items i LEFT JOIN categories c ON c.id=i.category_id WHERE ${where.join(' AND ')} ORDER BY i.code`, ...args);
-  const byWh = all('SELECT item_id, warehouse_id, qty FROM balances');
+  const byWh = new Map(); for (const b of all('SELECT item_id, warehouse_id, qty FROM balances')) { if (!byWh.has(b.item_id)) byWh.set(b.item_id, {}); byWh.get(b.item_id)[b.warehouse_id] = b.qty; }
   rows = rows.map((r) => ({ ...r, value: Math.round(r.qty * r.cost), low: r.qty <= r.min_stock,
-    per_warehouse: Object.fromEntries(byWh.filter((b) => b.item_id === r.id).map((b) => [b.warehouse_id, b.qty])) }));
+    per_warehouse: byWh.get(r.id) ?? {} }));
   const filter = params.get('filter');
   if (filter === 'low') rows = rows.filter((r) => r.low && r.qty > 0);
   if (filter === 'out') rows = rows.filter((r) => r.qty <= 0);
@@ -386,7 +398,7 @@ function overview() {
 // ---------- demo seed ----------
 function seedDemo() {
     tx(() => {
-    for (const t of ['payments', 'ledger', 'document_lines', 'documents', 'balances', 'items', 'categories', 'suppliers', 'warehouses']) run(`DELETE FROM ${t}`);
+    run('DELETE FROM counters'); for (const t of ['payments', 'ledger', 'document_lines', 'documents', 'balances', 'items', 'categories', 'suppliers', 'warehouses']) run(`DELETE FROM ${t}`);
     const wh = {}; const items = {}; const sup = {};
     for (const w of seed.warehouses) wh[w.code] = saveWarehouse(w);
     for (const c of seed.categories) categoryId(c);
@@ -500,5 +512,5 @@ function seedDemo() {
   }
   throw new HttpError(404, 'Không tìm thấy.');
   }
-  return { handle, one, all, run, tx, seedDemo, seeded, writeDocument, completeDocument, cancelDocument, listWarehouses, stock, move, receiveCost };
+  return { handle, one, all, run, tx, inTx: () => depth > 0, nextSerial, saveItem, saveWarehouse, seedDemo, seeded, writeDocument, completeDocument, cancelDocument, listWarehouses, stock, move, receiveCost };
 }

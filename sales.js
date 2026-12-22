@@ -2,13 +2,12 @@
 // Runs on the SAME database as the Flint Kho engine: delivering an order posts a real Kho issue document (PX),
 // so stock, cost and the stock ledger are always Kho's own numbers.
 // Delivery progress, paid amounts and debt are derived, never stored: cancelling the PX in Kho updates the order by itself.
-import { createEngine, HttpError } from './kho/engine.js';
+import { createEngine, csvCell, HttpError } from './kho/engine.js';
 import { createExtras } from './sales-extra.js';
 
 const bad = (message) => new HttpError(400, message);
 const missing = () => new HttpError(404, 'Không tìm thấy.');
 const ok = (status, body) => ({ status, body });
-const csvCell = (v) => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replaceAll('"', '""')}"` : String(v ?? '');
 const csv = (rows) => ({ status: 200, body: '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\n'), type: 'text/csv; charset=utf-8' });
 const normalize = (v) => (v ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
 const sum = (rows, fn) => rows.reduce((s, r) => s + fn(r), 0);
@@ -67,13 +66,30 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   CREATE TABLE IF NOT EXISTS sales_return_lines (
     id INTEGER PRIMARY KEY AUTOINCREMENT, return_id TEXT NOT NULL REFERENCES sales_returns(id) ON DELETE CASCADE,
     item_id TEXT NOT NULL REFERENCES items(id), qty REAL NOT NULL, amount INTEGER NOT NULL, unit_cost INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS sales_return_lines_return ON sales_return_lines(return_id);
+  CREATE INDEX IF NOT EXISTS order_issues_order ON order_issues(order_id);
+  CREATE INDEX IF NOT EXISTS receipts_order ON receipts(order_id);
+  CREATE TABLE IF NOT EXISTS book_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT, customer_id TEXT);
   CREATE TABLE IF NOT EXISTS return_moves (ledger_id INTEGER PRIMARY KEY, return_id TEXT NOT NULL REFERENCES sales_returns(id) ON DELETE CASCADE);
 `);
   // columns added after the first release
   for (const [table, column, type] of [['receipts', 'return_id', 'TEXT REFERENCES sales_returns(id)'], ['sales_lines', 'note', "TEXT NOT NULL DEFAULT ''"],
-    ['sales_docs', 'picking', "TEXT NOT NULL DEFAULT ''"], ['sales_docs', 'book_id', "TEXT NOT NULL DEFAULT ''"]]) {
+    ['sales_docs', 'picking', "TEXT NOT NULL DEFAULT ''"], ['sales_docs', 'book_id', "TEXT NOT NULL DEFAULT ''"], ['sales_docs', 'rev', 'INTEGER NOT NULL DEFAULT 1'], ['receipts', 'shift_id', 'TEXT']]) {
     if (!all(`PRAGMA table_info(${table})`).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
+
+  const customerOf = (order) => `(SELECT customer_id FROM sales_docs WHERE id=${order})`;
+  const onChange = (table, events, order, customer, when = '') => events.map((e) => { const row = e === 'DELETE' ? 'OLD' : 'NEW'; const key = `books_${table}_${e.slice(0, 6).toLowerCase()}`;
+    return `DROP TRIGGER IF EXISTS ${key}; CREATE TRIGGER ${key} AFTER ${e} ON ${table} ${when.replaceAll('ROW', row)} BEGIN INSERT INTO book_changes(order_id,customer_id) VALUES (${order.replaceAll('ROW', row)}, ${customer.replaceAll('ROW', row)}); END;`; }).join('\n');
+  db.exec([
+    onChange('sales_docs', ['INSERT', 'UPDATE', 'DELETE'], 'ROW.id', 'ROW.customer_id', "WHEN ROW.kind='order'"),
+    onChange('sales_lines', ['INSERT', 'DELETE'], 'ROW.doc_id', customerOf('ROW.doc_id')),
+    onChange('order_issues', ['INSERT', 'DELETE'], 'ROW.order_id', customerOf('ROW.order_id')),
+    onChange('sales_returns', ['INSERT', 'UPDATE', 'DELETE'], 'ROW.order_id', customerOf('ROW.order_id')),
+    onChange('receipts', ['INSERT', 'UPDATE', 'DELETE'], 'NULL', 'ROW.customer_id'),
+    onChange('customers', ['INSERT', 'UPDATE', 'DELETE'], 'NULL', 'ROW.id'),
+    onChange('documents', ['UPDATE'], '(SELECT order_id FROM order_issues WHERE document_id=ROW.id)', 'NULL', 'WHEN EXISTS (SELECT 1 FROM order_issues WHERE document_id=ROW.id)'),
+  ].join('\n'));
 
   // ---------- helpers ----------
   const now = () => new Date().toISOString();
@@ -84,7 +100,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
   const parseTime = (v) => v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : now();
   const parseDay = (v) => /^\d{4}-\d\d-\d\d$/.test(v ?? '') && !Number.isNaN(Date.parse(v)) ? v : '';
-  const groups = Object.fromEntries((config.customerGroups ?? []).map((g) => [g.id, g]));
+  const groupOf = (id) => (config.customerGroups ?? []).find((g) => g.id === id);
 
   function str(data, key, { max = 200, required = false, label = key } = {}) {
     const value = data[key] ?? '';
@@ -105,9 +121,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   const pick = (value, list) => (list ?? []).includes(value) ? value : '';
   function nextNumber(table, column, key) {
     const prefix = config.numbering?.[key] ?? key.slice(0, 2).toUpperCase();
-    const max = all(`SELECT ${column} AS c FROM ${table} WHERE ${column} LIKE ?`, prefix + '%')
-      .reduce((m, r) => Math.max(m, Number(/^(\d+)$/.exec(r.c.slice(prefix.length))?.[1] ?? 0)), 0);
-    return prefix + String(max + 1).padStart(table === 'customers' ? 4 : 6, '0');
+    return prefix + String(kho.nextSerial(table, column, prefix)).padStart(table === 'customers' ? 4 : 6, '0');
   }
 
   // ---------- derived state: delivery progress, payments, debt ----------
@@ -116,11 +130,13 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   // - Money collected for an order stays on that order. Everything else (general receipts, money of cancelled orders,
   //   overpayment) forms a pool that settles the opening balance first, then the oldest delivered orders.
   // - Returned goods lower what the order is worth; money above that new value flows into the same pool.
-  function books(customerId) {
-    const filter = customerId ? ' AND s.customer_id=?' : ''; const args = customerId ? [customerId] : [];
+  // The result is kept in memory and only what changed is worked out again. Triggers write every change to book_changes,
+  // so cancelling a stock issue in Kho, or another process on the same file, is noticed as well.
+  const COD_LEFT = "h.status NOT IN ('returned','cancelled') AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.id=h.receipt_id AND r.cancelled=0)";
+  function loadOrders(filter = '', ...args) {
     const lines = groupBy(all(`SELECT l.doc_id, l.item_id, l.qty, l.amount FROM sales_lines l JOIN sales_docs s ON s.id=l.doc_id WHERE s.kind='order'${filter}`, ...args), 'doc_id');
     const issued = groupBy(all(`SELECT oi.order_id, d.id, d.number, d.occurred_at, d.warehouse_id, dl.item_id, dl.qty, dl.unit_cost
-      FROM order_issues oi JOIN documents d ON d.id=oi.document_id JOIN document_lines dl ON dl.document_id=d.id JOIN sales_docs s ON s.id=oi.order_id
+      FROM sales_docs s JOIN order_issues oi ON oi.order_id=s.id JOIN documents d ON d.id=oi.document_id JOIN document_lines dl ON dl.document_id=d.id
       WHERE d.status='completed'${filter} ORDER BY d.occurred_at, d.number`, ...args), 'order_id');
     const returns = groupBy(all(`SELECT r.* FROM sales_returns r JOIN sales_docs s ON s.id=r.order_id WHERE r.cancelled=0${filter} ORDER BY r.occurred_at, r.number`, ...args), 'order_id');
     const returnLines = groupBy(all(`SELECT rl.*, r.order_id FROM sales_return_lines rl JOIN sales_returns r ON r.id=rl.return_id JOIN sales_docs s ON s.id=r.order_id WHERE r.cancelled=0${filter}`, ...args), 'order_id');
@@ -147,52 +163,89 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
       const own_returns = (returns.get(o.id) ?? []).map((r) => ({ ...r, revenue: r.goods - r.tax - r.deduction, cost: Math.round(sum(back.filter((l) => l.return_id === r.id), (l) => l.qty * l.unit_cost)) }));
       const returned_total = sum(own_returns, (r) => r.total);
       orders.set(o.id, { ...o, delivered, deliveries, billed: billed - returned_total, net: o.total - returned_total, returned, returns: own_returns, returned_total, weight, weight_all: all_, costOf,
-        revenue: earned - sum(own_returns, (r) => r.revenue), cost: sum(deliveries, (d) => d.cost) - sum(own_returns, (r) => r.cost), paid: 0, outstanding: 0,
+        revenue: earned - sum(own_returns, (r) => r.revenue), cost: sum(deliveries, (d) => d.cost) - sum(own_returns, (r) => r.cost), paid: 0, outstanding: 0, late_days: 0,
+        left: o.status === 'confirmed' ? own.map((l) => [l.item_id, roundQty(l.qty - delivered.get(l.item_id))]).filter(([, n]) => n > 0) : [],
         stage: o.status === 'confirmed' ? (complete ? 'delivered' : deliveries.length ? 'partial' : 'confirmed') : o.status,
         due: deliveries.length ? addDays(dayKey(deliveries[0].occurred_at), o.term_days) : '' });
     }
-    const receipts = groupBy(all(`SELECT s.* FROM receipts s WHERE s.cancelled=0${filter}`, ...args), 'customer_id');
-    const byCustomer = groupBy([...orders.values()], 'customer_id');
-    // Cash a carrier is still to hand over is not settled from the pool, or it would be collected twice.
-    const cod = new Map(all(`SELECT h.order_id, sum(h.cod) AS cod FROM shipments h WHERE h.status NOT IN ('returned','cancelled') AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.id=h.receipt_id AND r.cancelled=0) GROUP BY h.order_id`).map((h) => [h.order_id, h.cod]));
-    const accounts = new Map(); const day = today();
-    for (const c of all(`SELECT s.id, s.opening_receivable FROM customers s WHERE 1=1${customerId ? ' AND s.id=?' : ''}`, ...args)) {
-      const own = byCustomer.get(c.id) ?? []; const money = receipts.get(c.id) ?? [];
-      let pool = 0;
-      for (const r of money) {
-        const order = r.order_id && r.kind === 'collect' ? orders.get(r.order_id) : null;
-        if (!order || order.status === 'cancelled') { pool += r.kind === 'collect' ? r.amount : -r.amount; continue; }
-        const keep = Math.max(0, Math.min(r.amount, order.net - order.paid));
-        order.paid += keep; pool += r.amount - keep;
-      }
-      for (const o of own) o.direct = o.paid; // money given for this very order
-      let opening = c.opening_receivable;
-      if (pool < 0) { opening -= pool; pool = 0; }
-      const settle = Math.min(pool, opening); opening -= settle; pool -= settle;
-      const owing = own.filter((o) => o.billed > 0).sort((a, b) => a.deliveries[0].occurred_at.localeCompare(b.deliveries[0].occurred_at));
-      const aging = { opening, current: 0, d30: 0, d60: 0, over: 0 };
-      for (const o of owing) {
-        const use = Math.min(pool, Math.max(0, o.billed - o.paid - (cod.get(o.id) ?? 0)));
-        o.paid += use; pool -= use;
-        o.outstanding = Math.max(0, o.billed - o.paid);
-        o.late_days = o.outstanding > (cod.get(o.id) ?? 0) ? Math.max(0, daysBetween(o.due, day)) : 0;
-        aging[!o.late_days ? 'current' : o.late_days <= 30 ? 'd30' : o.late_days <= 60 ? 'd60' : 'over'] += o.outstanding;
-      }
-      const billed = sum(own, (o) => o.billed);
-      accounts.set(c.id, {
-        receivable: c.opening_receivable + billed - sum(money, (r) => r.kind === 'collect' ? r.amount : -r.amount),
-        credit: pool, deposits: sum(own, (o) => Math.max(0, o.paid - o.billed)), aging,
-        overdue: aging.d30 + aging.d60 + aging.over, late_days: Math.max(0, ...own.map((o) => o.late_days ?? 0)),
-        billed, order_count: own.filter((o) => o.status === 'confirmed').length,
-        last_activity: [...own.map((o) => o.occurred_at), ...money.map((r) => r.occurred_at)].sort().at(-1) ?? null,
-      });
-    }
-    return { orders, accounts };
+    return orders;
   }
+  // Spreads the money of one customer over their orders; `raw` orders are copied, not changed.
+  function settle(c, raw, money, cod, day) {
+    const own = raw.map((o) => ({ ...o })); const orders = new Map(own.map((o) => [o.id, o]));
+    let pool = 0;
+    for (const r of money) {
+      const order = r.order_id && r.kind === 'collect' ? orders.get(r.order_id) : null;
+      if (!order || order.status === 'cancelled') { pool += r.kind === 'collect' ? r.amount : -r.amount; continue; }
+      const keep = Math.max(0, Math.min(r.amount, order.net - order.paid));
+      order.paid += keep; pool += r.amount - keep;
+    }
+    for (const o of own) o.direct = o.paid; // money given for this very order
+    let opening = c.opening_receivable;
+    if (pool < 0) { opening -= pool; pool = 0; }
+    const use0 = Math.min(pool, opening); opening -= use0; pool -= use0;
+    const owing = own.filter((o) => o.billed > 0).sort((a, b) => a.deliveries[0].occurred_at.localeCompare(b.deliveries[0].occurred_at));
+    const aging = { opening, current: 0, d30: 0, d60: 0, over: 0 };
+    for (const o of owing) {
+      const held = cod.get(o.id) ?? 0; // cash a carrier is still to hand over is not settled from the pool, or it would be collected twice
+      const use = Math.min(pool, Math.max(0, o.billed - o.paid - held));
+      o.paid += use; pool -= use;
+      o.outstanding = Math.max(0, o.billed - o.paid);
+      o.late_days = o.outstanding > held ? Math.max(0, daysBetween(o.due, day)) : 0;
+      aging[!o.late_days ? 'current' : o.late_days <= 30 ? 'd30' : o.late_days <= 60 ? 'd60' : 'over'] += o.outstanding;
+    }
+    const billed = sum(own, (o) => o.billed); let last = null;
+    for (const r of [...own, ...money]) if (!last || r.occurred_at > last) last = r.occurred_at;
+    return { orders, account: {
+      receivable: c.opening_receivable + billed - sum(money, (r) => r.kind === 'collect' ? r.amount : -r.amount),
+      credit: pool, deposits: sum(own, (o) => Math.max(0, o.paid - o.billed)), aging,
+      overdue: aging.d30 + aging.d60 + aging.over, late_days: own.reduce((m, o) => Math.max(m, o.late_days), 0),
+      billed, order_count: own.filter((o) => o.status === 'confirmed').length, last_activity: last } };
+  }
+  const settleOne = (id, raw, day) => { const c = one('SELECT id, opening_receivable FROM customers WHERE id=?', id);
+    return c && settle(c, raw, all('SELECT order_id,kind,amount,occurred_at FROM receipts WHERE customer_id=? AND cancelled=0', id),
+      new Map(all(`SELECT h.order_id, sum(h.cod) AS cod FROM shipments h JOIN sales_docs s ON s.id=h.order_id WHERE s.customer_id=? AND ${COD_LEFT} GROUP BY h.order_id`, id).map((h) => [h.order_id, h.cod])), day); };
+  let kept = null; // { cursor, day, raw, of: customer -> Set(order id), orders, accounts }
+  const place = (state, o) => { state.raw.set(o.id, o); if (!state.of.has(o.customer_id)) state.of.set(o.customer_id, new Set()); state.of.get(o.customer_id).add(o.id); };
+  function store(state, customer, result) { for (const [id, o] of result.orders) state.orders.set(id, o); state.accounts.set(customer, result.account); }
+  function rebuild(day) {
+    const state = { cursor: one('SELECT coalesce(max(id),0) AS id FROM book_changes').id, day, raw: new Map(), of: new Map(), orders: new Map(), accounts: new Map() };
+    for (const o of loadOrders().values()) place(state, o);
+    const money = groupBy(all('SELECT customer_id,order_id,kind,amount,occurred_at FROM receipts WHERE cancelled=0'), 'customer_id');
+    const cod = new Map(all(`SELECT h.order_id, sum(h.cod) AS cod FROM shipments h WHERE ${COD_LEFT} GROUP BY h.order_id`).map((h) => [h.order_id, h.cod]));
+    for (const c of all('SELECT id, opening_receivable FROM customers')) store(state, c.id, settle(c, [...(state.of.get(c.id) ?? [])].map((id) => state.raw.get(id)), money.get(c.id) ?? [], cod, day));
+    return state;
+  }
+  const changesAfter = (cursor) => all('SELECT id, order_id, customer_id FROM book_changes WHERE id>? ORDER BY id', cursor);
+  function books(customerId) {
+    const day = today();
+    if (kho.inTx()) { // uncommitted numbers are worked out for this customer only and never kept
+      const orders = new Set(kept ? changesAfter(kept.cursor).map((c) => c.order_id).filter(Boolean) : []);
+      if (!customerId || !kept) { const state = rebuild(day); return customerId ? view(state, customerId) : state; }
+      const raw = new Map([...(kept.of.get(customerId) ?? [])].map((id) => [id, kept.raw.get(id)]));
+      for (const id of orders) { raw.delete(id); const o = loadOrders(' AND s.id=?', id).get(id); if (o?.customer_id === customerId) raw.set(id, o); }
+      const r = settleOne(customerId, [...raw.values()], day); if (!r) return { orders: new Map(), accounts: new Map() };
+      return { orders: r.orders, accounts: new Map([[customerId, r.account]]) };
+    }
+    const changes = kept ? changesAfter(kept.cursor) : [];
+    if (!kept || kept.day !== day || changes.length > 400 || (changes.length && changes[0].id > kept.cursor + 1)) kept = rebuild(day);
+    else if (changes.length) {
+      const customers = new Set(changes.map((c) => c.customer_id).filter(Boolean));
+      for (const id of new Set(changes.map((c) => c.order_id).filter(Boolean))) {
+        const old = kept.raw.get(id); if (old) { kept.of.get(old.customer_id).delete(id); kept.raw.delete(id); kept.orders.delete(id); customers.add(old.customer_id); }
+        const o = loadOrders(' AND s.id=?', id).get(id); if (o) { place(kept, o); customers.add(o.customer_id); }
+      }
+      for (const id of customers) { const r = settleOne(id, [...(kept.of.get(id) ?? [])].map((x) => kept.raw.get(x)), day); if (r) store(kept, id, r); else kept.accounts.delete(id); }
+      kept.cursor = changes.at(-1).id;
+      if (kept.cursor % 50 === 0) run('DELETE FROM book_changes WHERE id<?', kept.cursor - 5000);
+    }
+    return customerId ? view(kept, customerId) : kept;
+  }
+  const view = (state, id) => ({ orders: new Map([...(state.of.get(id) ?? [])].map((x) => [x, state.orders.get(x)])), accounts: new Map([[id, state.accounts.get(id)]]) });
 
   // ---------- customers ----------
   function customerRows(b = books(), where = '', ...args) {
-    return all(`SELECT * FROM customers ${where} ORDER BY code`, ...args).map((c) => ({ ...c, active: Boolean(c.active), group: groups[c.group_id]?.label ?? '', ...b.accounts.get(c.id) }));
+    return all(`SELECT * FROM customers ${where} ORDER BY code`, ...args).map((c) => ({ ...c, active: Boolean(c.active), group: groupOf(c.group_id)?.label ?? '', ...b.accounts.get(c.id) }));
   }
   function saveCustomer(data, id) {
     const existing = id ? one('SELECT code FROM customers WHERE id=?', id) : null;
@@ -201,7 +254,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     const name = str(data, 'name', { required: true, label: 'tên ' + label });
     const code = str(data, 'code', { max: 40 }) || existing?.code || nextNumber('customers', 'code', 'customer');
     const values = [code, name, str(data, 'contact', { max: 120 }), str(data, 'phone', { max: 60 }), str(data, 'email', { max: 160 }), str(data, 'tax_code', { max: 40 }),
-      str(data, 'address', { max: 300 }), groups[data.group_id] ? data.group_id : '', str(data, 'note', { max: 1000 }), int(data.opening_receivable, 'Nợ đầu kỳ'),
+      str(data, 'address', { max: 300 }), groupOf(data.group_id) ? data.group_id : '', str(data, 'note', { max: 1000 }), int(data.opening_receivable, 'Nợ đầu kỳ'),
       int(data.credit_limit, 'Hạn mức nợ'), int(data.term_days, 'Số ngày được nợ', 3650), data.active === false ? 0 : 1];
     if (one('SELECT 1 FROM customers WHERE code=? AND id<>?', code, id ?? '')) throw bad(`Mã ${code} đã tồn tại.`);
     if (id) {
@@ -266,11 +319,8 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
 
   function reservedMap() {
     // goods promised by confirmed orders but not delivered yet: "item|warehouse" -> qty
-    const out = new Map(); const { orders } = books();
-    for (const l of all("SELECT l.doc_id,l.item_id,l.qty FROM sales_lines l JOIN sales_docs s ON s.id=l.doc_id WHERE s.kind='order' AND s.status='confirmed'")) {
-      const o = orders.get(l.doc_id); const left = roundQty(l.qty - o.delivered.get(l.item_id));
-      if (left > 0) for (const key of [`${l.item_id}|${o.warehouse_id}`, `${l.item_id}|`]) out.set(key, roundQty((out.get(key) ?? 0) + left));
-    }
+    const out = new Map();
+    for (const o of books().orders.values()) for (const [item, left] of o.left) for (const key of [`${item}|${o.warehouse_id}`, `${item}|`]) out.set(key, roundQty((out.get(key) ?? 0) + left));
     return out;
   }
   function sellable(params) {
@@ -608,7 +658,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     for (const c of seed.customers ?? []) saveCustomer({ ...c, tax_code: c.taxCode, group_id: c.group, term_days: c.termDays, credit_limit: c.creditLimit, opening_receivable: c.openingReceivable });
     extras.seed(seed, id);
     const payload = (d) => {
-      const pct = groups[one('SELECT group_id FROM customers WHERE code=?', d.customer).group_id]?.discount ?? 0;
+      const pct = groupOf(one('SELECT group_id FROM customers WHERE code=?', d.customer).group_id)?.discount ?? 0;
       return { ...d, customer_id: id('customers', d.customer), warehouse_id: id('warehouses', d.warehouse ?? seed.warehouses[0].code), tax_rate: d.taxRate, occurred_at: at(d.daysAgo),
         address: one('SELECT address FROM customers WHERE code=?', d.customer).address, expected_at: d.expectedDays === undefined ? '' : addDays(today(), -d.expectedDays),
         lines: d.lines.map(([code, n, price]) => ({ item_id: id('items', code), qty: n, unit_price: price, discount_pct: pct })) };
@@ -638,6 +688,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     events.sort((x, y) => y.daysAgo - x.daysAgo || x.rank - y.rank).forEach((e) => e.fn());
   }
   const extras = createExtras({ db, config, kho, books, imageUrls, helpers: { str, int, pick, parseTime, parseDay, now, today, normalize, sum, bad, missing, nextNumber, findDoc, writeReturn, writeReceipt } });
+  db.exec(onChange('shipments', ['INSERT', 'UPDATE', 'DELETE'], 'NULL', customerOf('ROW.order_id')));
   if (kho.seeded) tx(seedSales);
 
   // ---------- routes ----------

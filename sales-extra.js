@@ -50,7 +50,7 @@ export function createExtras({ db, config, kho, books, imageUrls, helpers }) {
   function checkCod(orderId, cod, own = null) {
     const order = findDoc('order', orderId); const o = books(order.customer_id).orders.get(orderId);
     const others = sum(all('SELECT * FROM shipments WHERE order_id=? AND id<>?', orderId, own ?? '').map((h) => getShipment(h.id)), (h) => h.cod_pending);
-    const left = Math.max(0, o.net - o.paid - others);
+    const left = Math.max(0, o.net - o.direct - others);
     if (cod > left) throw bad(`Tiền thu hộ lớn hơn số đơn còn phải thu (${left.toLocaleString('vi-VN')}).`);
   }
   function writeShipment(data) {

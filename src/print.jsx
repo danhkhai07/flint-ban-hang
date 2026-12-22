@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { fmtMoney, fmtQty, fmtDate, fmtDateTime, fmtDay, moneyWords } from './lib.js';
 
 export function CompanyHead({ config }) {
@@ -14,7 +15,7 @@ export function PrintDoc({ doc: d, kind, config }) {
     <p>{config.labels.customer}: <b>{d.customer.name}</b>{d.customer.phone && ` · ĐT: ${d.customer.phone}`}{d.customer.tax_code && ` · MST: ${d.customer.tax_code}`}</p>
     {d.address && <p>Địa chỉ giao: {d.address}</p>}{d.salesperson && <p>Nhân viên bán: {d.salesperson}</p>}{d.note && <p>Ghi chú: {d.note}</p>}
     <table className="table compact"><thead><tr><th>#</th><th>Mã</th><th>Tên</th><th>ĐVT</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">CK</th><th className="num">Thành tiền</th></tr></thead>
-      <tbody>{d.lines.map((l, i) => <tr key={l.id}><td>{i + 1}</td><td>{l.code}</td><td>{l.name}</td><td>{l.unit}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtMoney(l.unit_price)}</td><td className="num">{l.discount_pct ? fmtQty(l.discount_pct) + '%' : ''}</td><td className="num">{fmtMoney(l.amount)}</td></tr>)}</tbody></table>
+      <tbody>{d.lines.map((l, i) => <tr key={l.id}><td>{i + 1}</td><td>{l.code}</td><td>{l.name}{l.note && <><br /><i>{l.note}</i></>}</td><td>{l.unit}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtMoney(l.unit_price)}</td><td className="num">{l.discount_pct ? fmtQty(l.discount_pct) + '%' : ''}</td><td className="num">{fmtMoney(l.amount)}</td></tr>)}</tbody></table>
     <dl className="totals">{row('Tiền hàng', fmtMoney(d.subtotal))}{d.discount > 0 && row('Giảm giá', '−' + fmtMoney(d.discount))}{d.tax_rate > 0 && row(`VAT ${d.tax_rate}%`, fmtMoney(d.tax))}{d.fee > 0 && row(config.labels.fee, fmtMoney(d.fee))}
       {row('Tổng cộng', `${fmtMoney(d.total)} ${config.currency.symbol}`, true)}{d.paid > 0 && row('Đã thu', fmtMoney(d.paid))}{d.paid > 0 && row('Còn phải thu', fmtMoney(d.remaining))}</dl>
     {config.currency.code === 'VND' && <p>Bằng chữ: <i>{moneyWords(d.total)}</i></p>}
@@ -22,16 +23,46 @@ export function PrintDoc({ doc: d, kind, config }) {
     <div className="signatures"><div>Người lập</div><div /><div>{kind === 'order' ? 'Khách hàng' : 'Khách xác nhận'}</div></div></div>;
 }
 
-// 80mm till receipt; `cash` = { given, change }
-export function Till({ doc: d, config, cash }) {
+// ---------- 80mm slips ----------
+// Browsers have no "auto" paper height, so size the slip to its content (long names wrap to a second line).
+const slipHeight = (lines, extra = 0) => 88 + extra + lines.reduce((mm, l) => mm + 9 + 4 * Math.floor(l.name.length / 38) + (l.note ? 4 * Math.ceil(l.note.length / 42) : 0), 0);
+const row = (label, value, strong) => <div className={strong ? 'strong' : ''}><span>{label}</span><span>{value}</span></div>;
+function Slip({ config, title, number, height, children, footer }) {
   const c = config.company;
-  const row = (label, value, strong) => <div className={strong ? 'strong' : ''}><span>{label}</span><span>{value}</span></div>;
-  // Browsers have no "auto" paper height, so size the slip to its content (long names wrap to a second line).
-  const height = 85 + d.lines.reduce((mm, l) => mm + 9 + 4 * Math.floor(l.name.length / 38), 0);
   return <div className="till"><style>{`@media print { @page { size: 80mm ${height}mm; margin: 3mm; } }`}</style>
-    <header><b>{c.name}</b><p>{c.address}</p><p>ĐT: {c.phone}</p><h2>HÓA ĐƠN BÁN HÀNG</h2><p>{d.number} · {fmtDateTime(d.occurred_at)}</p>{d.salesperson && <p>Thu ngân: {d.salesperson}</p>}<p>Khách: {d.customer.name}</p></header>
-    <ul>{d.lines.map((l) => <li key={l.id}><p>{l.name}</p><div><span>{fmtQty(l.qty)} {l.unit} × {fmtMoney(l.unit_price)}{l.discount_pct ? ` −${fmtQty(l.discount_pct)}%` : ''}</span><span>{fmtMoney(l.amount)}</span></div></li>)}</ul>
-    <section>{d.discount > 0 && row('Giảm giá', '−' + fmtMoney(d.discount))}{d.tax > 0 && row(`VAT ${d.tax_rate}%`, fmtMoney(d.tax))}{row('Tổng cộng', fmtMoney(d.total), true)}
-      {cash?.given > 0 && row('Khách đưa', fmtMoney(cash.given))}{cash?.change > 0 && row('Tiền thối', fmtMoney(cash.change))}{d.remaining > 0 && row('Còn nợ', fmtMoney(d.remaining))}</section>
-    <footer>Cảm ơn quý khách!</footer></div>;
+    <header><b>{c.name}</b><p>{c.address}</p><p>ĐT: {c.phone}</p><h2>{title}</h2><p>{number}</p></header>{children}<footer>{footer}</footer></div>;
+}
+// `cash` = { given, change }; `draft` prints an unpaid bill
+export function Till({ doc: d, config, cash, draft }) {
+  const ship = d.shipments?.find((h) => h.status !== 'cancelled');
+  return <Slip config={config} title={draft ? 'PHIẾU TẠM TÍNH' : d.stage === 'confirmed' ? 'PHIẾU ĐẶT HÀNG' : 'HÓA ĐƠN BÁN HÀNG'} number={`${d.number} · ${fmtDateTime(d.occurred_at)}`} height={slipHeight(d.lines, ship ? 26 : d.note ? 8 : 0)} footer={draft ? 'Phiếu này chưa phải hóa đơn thanh toán.' : 'Cảm ơn quý khách!'}>
+    <p>Khách: {d.customer.name}</p>{d.salesperson && <p>Nhân viên: {d.salesperson}</p>}
+    {ship && <p>Giao đến: {ship.recipient}, {ship.phone}, {ship.address}{ship.tracking && ` · Mã ${ship.tracking}`}</p>}
+    <ul>{d.lines.map((l) => <li key={l.item_id}><p>{l.name}</p><div><span>{fmtQty(Number(l.qty))} {l.unit} × {fmtMoney(l.unit_price)}{Number(l.discount_pct) ? ` −${fmtQty(Number(l.discount_pct))}%` : ''}</span><span>{fmtMoney(l.amount)}</span></div>{l.note && <p><i>{l.note}</i></p>}</li>)}</ul>
+    <section>{d.discount > 0 && row('Giảm giá', '−' + fmtMoney(d.discount))}{d.tax > 0 && row(`VAT ${d.tax_rate}%`, fmtMoney(d.tax))}{d.fee > 0 && row(config.labels.fee, fmtMoney(d.fee))}{row('Tổng cộng', fmtMoney(d.total), true)}
+      {cash?.given > 0 && row('Khách đưa', fmtMoney(cash.given))}{cash?.change > 0 && row('Tiền thối', fmtMoney(cash.change))}{!cash && d.paid > 0 && row('Đã thu', fmtMoney(d.paid))}
+      {ship?.cod_pending > 0 ? row('Thu hộ (COD)', fmtMoney(ship.cod_pending), true) : !draft && d.remaining > 0 && row(d.stage === 'confirmed' ? 'Còn phải trả' : 'Còn nợ', fmtMoney(d.remaining))}</section>
+    {d.note && <p>Ghi chú: {d.note}</p>}</Slip>;
+}
+export function PickSlip({ doc: d, config }) {
+  return <Slip config={config} title="PHIẾU NHẶT HÀNG" number={`${d.number} · ${fmtDateTime(d.occurred_at)}`} height={slipHeight(d.lines, 14)} footer="Người nhặt ký tên">
+    <p>Khách: {d.customer.name}</p>{d.warehouse_name && <p>{config.labels.warehouse}: {d.warehouse_name}</p>}{d.note && <p>Ghi chú: {d.note}</p>}
+    <ul>{d.lines.map((l) => <li key={l.item_id}><div><span>☐ {l.code}</span><b>{fmtQty(Number(l.left ?? l.qty))} {l.unit}</b></div><p>{l.name}</p>{l.note && <p><i>{l.note}</i></p>}</li>)}</ul></Slip>;
+}
+export function ReturnSlip({ doc: r, config }) {
+  return <Slip config={config} title="PHIẾU TRẢ HÀNG" number={`${r.number} · ${fmtDateTime(r.occurred_at)}`} height={slipHeight(r.lines, 22)} footer="Khách hàng ký tên">
+    <p>Khách: {r.customer_name}</p><p>Từ đơn: {r.order_number}</p><p>Lý do: {r.reason}</p>
+    <ul>{r.lines.map((l) => <li key={l.item_id}><p>{l.name}</p><div><span>{fmtQty(l.qty)} {l.unit}</span><span>{fmtMoney(l.amount)}</span></div></li>)}</ul>
+    <section>{r.deduction > 0 && row(`Khấu trừ (${r.deduction_note})`, '−' + fmtMoney(r.deduction))}{row('Giá trị trả', fmtMoney(r.total), true)}{r.debt_offset > 0 && row('Trừ vào nợ của đơn', fmtMoney(r.debt_offset))}{r.refunded > 0 && row('Đã hoàn tiền', fmtMoney(r.refunded))}{r.pending > 0 && row('Còn phải hoàn', fmtMoney(r.pending))}</section></Slip>;
+}
+// const [slip, print] = usePrint(); print(<Till …/>) opens the browser's print dialog with only that slip on paper.
+export function usePrint() {
+  const [node, setNode] = useState(null);
+  useEffect(() => {
+    if (!node) return undefined;
+    document.body.classList.add('slip-open'); const done = () => setNode(null);
+    window.addEventListener('afterprint', done); const t = setTimeout(() => window.print(), 60);
+    return () => { clearTimeout(t); window.removeEventListener('afterprint', done); document.body.classList.remove('slip-open'); };
+  }, [node]);
+  return [node && createPortal(<div className="slip-root">{node}</div>, document.body), setNode];
 }

@@ -12,6 +12,9 @@ import Pos from './pages/Pos.jsx';
 import Overview from './pages/Overview.jsx';
 import { SalesList, SalesForm } from './pages/Sales.jsx';
 import Receipts from './pages/Receipts.jsx';
+import Returns from './pages/Returns.jsx';
+import Shipments from './pages/Shipments.jsx';
+import PriceBooks from './pages/PriceBooks.jsx';
 import Customers from './pages/Customers.jsx';
 import Debts from './pages/Debts.jsx';
 import Settings from './pages/Settings.jsx';
@@ -24,7 +27,7 @@ import Warehouses from './kho/Warehouses.jsx';
 const nav = (config) => {
   const docs = Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => t.path);
   return [
-    { group: '', links: [['/', 'Tổng quan', 'home'], ['/don-hang', config.labels.order, 'order'], ['/bao-gia', config.labels.quote, 'quote'], ['/khach-hang', config.labels.customer, 'users'], ['/cong-no', 'Thu tiền, công nợ', 'money', ['/thu-tien']]] },
+    { group: '', links: [['/', 'Tổng quan', 'home'], ['/don-hang', config.labels.order, 'order'], ['/tra-hang', config.labels.return, 'undo'], ['/giao-hang', config.labels.shipment, 'truck'], ['/bao-gia', config.labels.quote, 'quote'], ['/khach-hang', config.labels.customer, 'users'], ['/bang-gia', config.labels.priceBook, 'tag'], ['/cong-no', 'Thu tiền, công nợ', 'money', ['/thu-tien']]] },
     { group: config.labels.warehouse, links: [['/ton-kho', 'Tồn kho', 'box'], ['/hang-hoa', config.labels.item, 'list'], [docs[0], 'Phiếu kho', 'doc', docs],
       ...(config.warehousePages ? [['/nha-cung-cap', config.labels.supplier, 'truck']] : [])] },
     { group: '', links: [['/cau-hinh', 'Cấu hình', 'gear', ['/kho']]] },
@@ -39,6 +42,9 @@ function route(path, props) {
     const m = new RegExp('^' + base + '/([\\w-]+)/sua$').exec(path);
     if (m) return <SalesForm key={m[1]} kind={kind} id={m[1]} {...props} />;
   }
+  if (path === '/tra-hang') return <Returns {...props} />;
+  if (path === '/giao-hang') return <Shipments {...props} />;
+  if (path === '/bang-gia') return <PriceBooks {...props} />;
   if (path === '/thu-tien') return <Receipts {...props} />;
   if (path === '/khach-hang') return <Customers {...props} />;
   if (path === '/cong-no') return <Debts {...props} />;

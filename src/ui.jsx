@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon } from './icons.jsx';
 import { api, navigate, fmtQty, fmtMoney, normalize } from './lib.js';
 
 export function Link({ to, children, className, ...rest }) {
@@ -52,6 +53,12 @@ export function Menu({ items, label = 'Thao tác khác' }) {
 
 export function Meter({ value, tone = '' }) {
   return <span className={'meter ' + tone} role="img" aria-label={value + '%'}><span style={{ width: value + '%' }} /></span>;
+}
+
+// Product picture, or the icon of its category
+export function Photo({ item, config, className = '' }) {
+  return item?.image ? <img className={'photo ' + className} src={item.image} alt="" loading="lazy" draggable="false" />
+    : <span className={'photo blank ' + className}><Icon name={config?.categoryIcons?.[item?.category] ?? 'box'} size={24} /></span>;
 }
 
 export function Tabs({ tabs, value, onChange, label }) {
@@ -114,10 +121,10 @@ export function ItemPicker({ onPick, warehouseId, exclude = [], sale }) {
         if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
         if (e.key === 'Enter' && items[active]) { e.preventDefault(); pick(items[active]); }
       }} />
-    {open && items.length > 0 && <ul className="picker-list" role="listbox">
+    {open && items.length > 0 && <ul className={'picker-list' + (sale ? ' with-photo' : '')} role="listbox">
       {items.map((i, idx) => <li key={i.id} role="option" aria-selected={idx === active} className={idx === active ? 'active' : ''}
         onMouseDown={(e) => { e.preventDefault(); pick(i); }}>
-        <span><b>{i.code}</b> {i.name}</span>
+        {sale && <Photo item={i} />}<span><b>{i.code}</b> {i.name}</span>
         {sale ? <span className="muted">Bán được <b className={i.available <= 0 ? 'text-danger' : ''}>{fmtQty(i.available)}</b> {i.unit} · {fmtMoney(i.price)}</span>
           : <span className="muted">Tồn {fmtQty(i.qty)} {i.unit} · Vốn {fmtMoney(i.cost)}</span>}
       </li>)}
@@ -126,13 +133,13 @@ export function ItemPicker({ onPick, warehouseId, exclude = [], sale }) {
 }
 
 // Searchable single choice; options: [{ id, label, sub }]
-export function Combo({ value, options, onPick, placeholder, label, autoFocus }) {
+export function Combo({ value, options, onPick, placeholder, label, autoFocus, id }) {
   const [q, setQ] = useState(null); const [active, setActive] = useState(0);
   const chosen = options.find((o) => o.id === value);
   const list = q === null ? [] : options.filter((o) => normalize(o.label + ' ' + (o.sub ?? '')).includes(normalize(q.trim()))).slice(0, 30);
   const pick = (o) => { onPick(o.id); setQ(null); };
   return <div className="combo">
-    <input role="combobox" aria-expanded={q !== null} aria-label={label} autoFocus={autoFocus} placeholder={placeholder} value={q ?? chosen?.label ?? ''}
+    <input id={id} role="combobox" aria-expanded={q !== null} aria-label={label} autoFocus={autoFocus} placeholder={placeholder} value={q ?? chosen?.label ?? ''}
       onFocus={() => { setQ(''); setActive(0); }} onBlur={() => setTimeout(() => setQ(null), 150)} onChange={(e) => { setQ(e.target.value); setActive(0); }}
       onKeyDown={(e) => {
         if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)); }

@@ -87,6 +87,22 @@ export const DOC_TYPES = {
 export const ORDER_STAGES = { draft: 'Nháp', confirmed: 'Chờ xuất kho', partial: 'Xuất một phần', delivered: 'Đã giao đủ', cancelled: 'Đã hủy' };
 export const QUOTE_STAGES = { draft: 'Nháp', sent: 'Đã gửi', accepted: 'Đã thành đơn', expired: 'Hết hạn', rejected: 'Khách từ chối' };
 export const PAYMENT = { unpaid: 'Chưa thu', partial: 'Thu một phần', paid: 'Đã thu đủ' };
+export const SHIP = { pending: 'Chờ xử lý', handed: 'Đã bàn giao', shipping: 'Đang giao', delivered: 'Đã giao', failed: 'Giao thất bại', returned: 'Đã hoàn về', cancelled: 'Đã hủy' };
+export const SHIP_ACTION = { handed: 'Bàn giao đơn vị giao', shipping: 'Bắt đầu giao', delivered: 'Đã giao xong', failed: 'Giao thất bại', returned: 'Nhận hàng hoàn về', cancelled: 'Hủy vận đơn' };
+export const SHIP_TONES = { pending: 'gray', handed: 'blue', shipping: 'blue', delivered: 'green', failed: 'red', returned: 'amber', cancelled: 'gray' };
+export const PICKING = { picking: 'Đang nhặt', picked: 'Đã nhặt đủ' };
+
+// ---------- prices ----------
+// A running price book of the customer, then of the customer's group.
+export const bookFor = (books, c) => c && (books?.find((b) => b.running && b.customers.includes(c.id)) ?? books?.find((b) => b.running && b.groups.includes(c.group_id)));
+export function bookPrice(item, book, rounding = 1) {
+  if (!book) return item.price;
+  return book.prices[item.id] ?? Math.round(item.price * (1 + book.percent / 100) / rounding) * rounding;
+}
+// With a price book the book is the final price; otherwise the group discount applies.
+export const linePrice = (item, book, customer, config) => ({ unit_price: bookPrice(item, book, config.priceRounding),
+  discount_pct: book ? 0 : config.customerGroups.find((g) => g.id === customer?.group_id)?.discount ?? 0 });
+export const lineAmount = (l) => Math.round((Number(l.qty) || 0) * l.unit_price * (1 - (Number(l.discount_pct) || 0) / 100));
 export const TONES = { draft: 'gray', confirmed: 'blue', partial: 'amber', delivered: 'green', cancelled: 'red', sent: 'blue', accepted: 'green', expired: 'amber', rejected: 'red', unpaid: 'red', paid: 'green' };
 export const fmtDay = (day) => day ? day.split('-').reverse().join('/') : '';
 

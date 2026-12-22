@@ -227,3 +227,12 @@ test('product pictures', () => {
   fails(() => s.put(`/api/items/${s.A}/image`, { data: 'data:image/svg+xml;base64,AAAA' }), /PNG/);
   s.put(`/api/items/${s.A}/image`, { data: '' }); assert.equal(s.get('/api/items/' + s.A).image, '');
 });
+
+test('cash on delivery is not settled from money the customer has in credit', () => {
+  const s = shop();
+  s.post('/api/receipts', { customer_id: s.customer, amount: 1000 });
+  const o = s.order({ action: 'deliver', ship: { recipient: 'A', phone: '1', address: 'x', cod: 500 } });
+  assert.equal(o.remaining, 500); assert.equal(s.account().credit, 1000);
+  s.post(`/api/shipments/${o.shipments[0].id}/status`, { status: 'delivered' }); s.post(`/api/shipments/${o.shipments[0].id}/cod`, {});
+  assert.equal(s.get('/api/orders/' + o.id).remaining, 0); assert.equal(s.account().credit, 1000);
+});

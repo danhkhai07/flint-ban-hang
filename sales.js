@@ -153,6 +153,8 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     }
     const receipts = groupBy(all(`SELECT s.* FROM receipts s WHERE s.cancelled=0${filter}`, ...args), 'customer_id');
     const byCustomer = groupBy([...orders.values()], 'customer_id');
+    // Cash a carrier is still to hand over is not settled from the pool, or it would be collected twice.
+    const cod = new Map(all(`SELECT h.order_id, sum(h.cod) AS cod FROM shipments h WHERE h.status NOT IN ('returned','cancelled') AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.id=h.receipt_id AND r.cancelled=0) GROUP BY h.order_id`).map((h) => [h.order_id, h.cod]));
     const accounts = new Map(); const day = today();
     for (const c of all(`SELECT s.id, s.opening_receivable FROM customers s WHERE 1=1${customerId ? ' AND s.id=?' : ''}`, ...args)) {
       const own = byCustomer.get(c.id) ?? []; const money = receipts.get(c.id) ?? [];
@@ -163,16 +165,17 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
         const keep = Math.max(0, Math.min(r.amount, order.net - order.paid));
         order.paid += keep; pool += r.amount - keep;
       }
+      for (const o of own) o.direct = o.paid; // money given for this very order
       let opening = c.opening_receivable;
       if (pool < 0) { opening -= pool; pool = 0; }
       const settle = Math.min(pool, opening); opening -= settle; pool -= settle;
       const owing = own.filter((o) => o.billed > 0).sort((a, b) => a.deliveries[0].occurred_at.localeCompare(b.deliveries[0].occurred_at));
       const aging = { opening, current: 0, d30: 0, d60: 0, over: 0 };
       for (const o of owing) {
-        const use = Math.min(pool, Math.max(0, o.billed - o.paid));
+        const use = Math.min(pool, Math.max(0, o.billed - o.paid - (cod.get(o.id) ?? 0)));
         o.paid += use; pool -= use;
         o.outstanding = Math.max(0, o.billed - o.paid);
-        o.late_days = o.outstanding > 0 ? Math.max(0, daysBetween(o.due, day)) : 0;
+        o.late_days = o.outstanding > (cod.get(o.id) ?? 0) ? Math.max(0, daysBetween(o.due, day)) : 0;
         aging[!o.late_days ? 'current' : o.late_days <= 30 ? 'd30' : o.late_days <= 60 ? 'd60' : 'over'] += o.outstanding;
       }
       const billed = sum(own, (o) => o.billed);
@@ -404,10 +407,11 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     if (id && ['confirm', 'deliver'].includes(data.action) && findDoc('order', id).status === 'confirmed') reopen(id);
     const orderId = writeDoc('order', data, id);
     if (['confirm', 'deliver'].includes(data.action)) confirmOrder(orderId);
-    if (data.action === 'deliver') deliver(orderId, { occurred_at: data.occurred_at });
+    const at = data.delivered_at || data.occurred_at; // the till can finish an older order today
+    if (data.action === 'deliver') deliver(orderId, { occurred_at: at });
     if (Number(data.pay?.amount) > 0) {
       if (!['confirm', 'deliver'].includes(data.action)) throw bad('Xác nhận đơn trước khi thu tiền.');
-      writeReceipt({ ...data.pay, kind: 'collect', customer_id: data.customer_id, order_id: orderId, return_id: null, occurred_at: data.occurred_at });
+      writeReceipt({ ...data.pay, kind: 'collect', customer_id: data.customer_id, order_id: orderId, return_id: null, occurred_at: at });
     }
     if (data.ship) extras.writeShipment({ ...data.ship, order_id: orderId });
     return orderId;

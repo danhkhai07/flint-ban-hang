@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useApi, fmtMoney, fmtQty, fmtDay, ORDER_STAGES, TONES } from '../lib.js';
+import { useApi, fmtMoney, fmtQty, fmtDay, ORDER_STAGES, TONES, SHIP, SHIP_TONES } from '../lib.js';
 import { PageHead, Badge, Link, Empty, Tabs } from '../ui.jsx';
 
 const short = (n) => n >= 1e9 ? (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tỷ' : n >= 1e6 ? (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tr' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n);
@@ -37,7 +37,8 @@ export default function Overview({ config }) {
       <RevenueChart flows={data.flows} />
     </section>
     <div className="home-grid">
-      <section className="card"><Tabs label="Việc cần làm" value={tab} onChange={setTab} tabs={[['deliver', 'Đơn cần giao', data.to_deliver.length], ['late', 'Nợ quá hạn', data.late.length]]} />
+      <section className="card"><Tabs label="Việc cần làm" value={tab} onChange={setTab} tabs={[['deliver', 'Đơn cần giao', data.to_deliver.length], ['ship', 'Đang giao', data.shipping.length], ['late', 'Nợ quá hạn', data.late.length]]} />
+        {tab === 'ship' && (data.shipping.length ? <ul className="rows">{data.shipping.map((h) => <li key={h.id}><Link to={'/giao-hang?open=' + h.id}><div><b>{h.recipient}</b><small>{h.number}{h.carrier && ' · ' + h.carrier}</small></div><Badge tone={SHIP_TONES[h.status]}>{SHIP[h.status]}</Badge><span className="num">{h.cod ? fmtMoney(h.cod) : ''}</span></Link></li>)}</ul> : <Empty>Không có vận đơn đang giao.</Empty>)}
         {tab === 'deliver' && (data.to_deliver.length ? <ul className="rows">{data.to_deliver.slice(0, 6).map((o) => { const late = o.expected_at && o.expected_at < data.today; return <li key={o.id}><Link to={'/don-hang?open=' + o.id}>
           <div><b>{o.customer_name}</b><small className={late ? 'text-danger' : ''}>{o.number} · {o.expected_at ? (late ? 'trễ hẹn ' : 'hẹn ') + fmtDay(o.expected_at) : 'chưa hẹn ngày'}</small></div><Badge tone={TONES[o.stage]}>{ORDER_STAGES[o.stage]}</Badge><span className="num">{fmtMoney(o.total)}</span></Link></li>; })}</ul> : <Empty>Đã giao hết các đơn.</Empty>)}
         {tab === 'late' && (data.late.length ? <ul className="rows">{data.late.map((c) => <li key={c.id}><Link to={'/khach-hang?open=' + c.id}><div><b>{c.name}</b><small>trễ {c.late_days} ngày</small></div><span className="num text-danger">{fmtMoney(c.overdue)}</span></Link></li>)}</ul> : <Empty>Không có khách nợ quá hạn.</Empty>)}

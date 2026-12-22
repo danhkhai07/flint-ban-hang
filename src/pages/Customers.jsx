@@ -39,7 +39,7 @@ export function CustomerForm({ customer, config, onClose, onSaved }) {
   </Modal>;
 }
 
-const MOVES = { delivery: 'Giao hàng', collect: 'Thu tiền', refund: 'Hoàn tiền' };
+const MOVES = { delivery: 'Giao hàng', collect: 'Thu tiền', refund: 'Hoàn tiền', return: 'Trả hàng' };
 export function CustomerDetail({ id, config, onClose, onEdit, onChanged, toast }) {
   const { data: c, error, reload } = useApi('/api/customers/' + id);
   const [tab, setTab] = useState('statement');

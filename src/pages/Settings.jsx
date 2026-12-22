@@ -22,6 +22,8 @@ export default function Settings({ config, toast }) {
         <Fact label="Báo giá có hiệu lực">{config.quoteValidDays} ngày</Fact>
         <Fact label="Khi vượt hạn mức nợ">{{ warn: 'Cảnh báo', block: 'Chặn xuất kho', off: 'Bỏ qua' }[config.creditLimit]}</Fact>
         <Fact label="Hiện lãi gộp">{config.showProfit ? 'Có' : 'Không'}</Fact>
+        <Fact label="Lý do trả hàng" wide>{(config.returnReasons ?? []).join(', ')}</Fact>
+        <Fact label="Đơn vị giao" wide>{(config.carriers ?? []).join(', ')}</Fact>
         <Fact label="Hình thức thanh toán" wide>{config.paymentMethods.join(', ')}</Fact>
       </dl></section>
       <section className="card"><h2>Nhận diện và kho</h2><dl className="facts">

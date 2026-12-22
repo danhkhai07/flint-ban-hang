@@ -10,18 +10,18 @@ export function MoneyTabs({ value }) {
 }
 
 // Collect from (or refund to) a customer; `order` fixes the money on one order.
-export function ReceiptForm({ config, kind = 'collect', customerId = '', order, onClose, onSaved }) {
+export function ReceiptForm({ config, kind = 'collect', customerId = '', order, giveBack, onClose, onSaved }) {
   const { data: customers } = useApi('/api/customers');
-  const [form, setForm] = useState({ customer_id: customerId, amount: order ? order.remaining : 0, method: config.paymentMethods[0], note: '', occurred_at: toLocalInput() });
+  const [form, setForm] = useState({ customer_id: customerId, amount: order ? order.remaining : giveBack ? giveBack.pending : 0, method: config.paymentMethods[0], note: '', occurred_at: toLocalInput() });
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const customer = customers?.find((c) => c.id === form.customer_id);
-  const suggest = order ? order.remaining : kind === 'refund' ? customer?.credit : Math.max(0, customer?.receivable ?? 0);
+  const suggest = giveBack ? giveBack.pending : order ? order.remaining : kind === 'refund' ? customer?.credit : Math.max(0, customer?.receivable ?? 0);
   async function save(e) {
     e.preventDefault(); setBusy(true); setError('');
-    try { onSaved(await api('/api/receipts', 'POST', { ...form, kind, order_id: order?.id, occurred_at: new Date(form.occurred_at).toISOString() })); } catch (x) { setError(x.message); setBusy(false); }
+    try { onSaved(await api('/api/receipts', 'POST', { ...form, kind, order_id: order?.id, return_id: giveBack?.id, occurred_at: new Date(form.occurred_at).toISOString() })); } catch (x) { setError(x.message); setBusy(false); }
   }
-  return <Modal title={kind === 'refund' ? 'Hoàn tiền cho khách' : order ? `Thu tiền ${order.number}` : 'Thu tiền khách'} onClose={onClose}
+  return <Modal title={giveBack ? `Hoàn tiền ${giveBack.number}` : kind === 'refund' ? 'Hoàn tiền cho khách' : order ? `Thu tiền ${order.number}` : 'Thu tiền khách'} onClose={onClose}
     footer={<><button className="button" onClick={onClose}>Bỏ qua</button><button className="button primary" form="receipt-form" disabled={busy || !form.amount || !form.customer_id}>Lưu phiếu</button></>}>
     <form id="receipt-form" className="form-grid" onSubmit={save}>
       <Field label={config.labels.customer} wide>{customerId ? <b>{customer?.name}</b> : <Combo label={config.labels.customer} value={form.customer_id} placeholder="Tìm theo tên, SĐT" onPick={(v) => set('customer_id', v)}
@@ -55,7 +55,7 @@ function ReceiptDetail({ id, config, onClose, onChanged, toast }) {
         <div><dt>Số tiền</dt><dd><b>{fmtMoney(r.amount)} {config.currency.symbol}</b></dd></div><div><dt>Hình thức</dt><dd>{r.method}</dd></div>
         {config.currency.code === 'VND' && <div className="wide"><dt>Bằng chữ</dt><dd>{moneyWords(r.amount)}</dd></div>}
         <div><dt>Thời gian</dt><dd>{fmtDateTime(r.occurred_at)}</dd></div>
-        <div><dt>{config.labels.order}</dt><dd>{r.order_id ? <Link to={'/don-hang?open=' + r.order_id}>{r.order_number}</Link> : 'Trừ công nợ chung'}</dd></div>
+        <div><dt>{r.return_id ? config.labels.return : config.labels.order}</dt><dd>{r.return_id ? <Link to={'/tra-hang?open=' + r.return_id}>{r.return_number}</Link> : r.order_id ? <Link to={'/don-hang?open=' + r.order_id}>{r.order_number}</Link> : 'Trừ công nợ chung'}</dd></div>
         <div className="no-print"><dt>Trạng thái</dt><dd><Badge tone={r.cancelled ? 'red' : 'green'}>{r.cancelled ? 'Đã hủy' : 'Đã ghi sổ'}</Badge></dd></div>
         {r.note && <div className="wide"><dt>Nội dung</dt><dd>{r.note}</dd></div>}
       </dl>
@@ -88,7 +88,7 @@ export default function Receipts({ config, toast }) {
       <thead><tr><th>Phiếu</th><th>{config.labels.customer}</th><th>Trừ vào</th><th>Hình thức</th><th className="num">Số tiền</th></tr></thead>
       <tbody>{data?.rows.map((r) => <tr key={r.id} className="clickable" onClick={() => setOpen(r.id)}>
         <td><b>{r.number}</b>{r.kind === 'refund' && <Badge tone="amber">Hoàn tiền</Badge>}{r.cancelled && <Badge tone="red">Đã hủy</Badge>}<small>{fmtDateTime(r.occurred_at)}</small></td>
-        <td>{r.customer_name}{r.note && <small className="clip">{r.note}</small>}</td><td>{r.order_number ?? 'Công nợ chung'}</td><td>{r.method}</td>
+        <td>{r.customer_name}{r.note && <small className="clip">{r.note}</small>}</td><td>{r.order_number ?? r.return_number ?? 'Công nợ chung'}</td><td>{r.method}</td>
         <td className={'num ' + (r.cancelled ? 'muted' : r.kind === 'refund' ? 'text-danger' : '')}><b>{r.kind === 'refund' ? '−' : ''}{fmtMoney(r.amount)}</b></td></tr>)}</tbody>
       {data?.count > 0 && <tfoot><tr><td colSpan={4}>{data.count} phiếu{data.refunded > 0 && <span className="muted"> · đã hoàn lại {fmtMoney(data.refunded)}</span>}</td><td className="num">{fmtMoney(data.collected)}</td></tr></tfoot>}</table>
       {data && !data.count && <Empty>Không có phiếu nào phù hợp.</Empty>}</div>

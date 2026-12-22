@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, useApi, fmtMoney, fmtQty, fmtDateTime, normalize, DOC_TYPES, qtyStep, useLocation, downloadCsv } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Photo } from '../ui.jsx';
+
+// Shrinks a chosen photo in the browser, so the database only keeps a small picture.
+async function shrink(file, size = 360) {
+  const bitmap = await createImageBitmap(file).catch(() => { throw Error('Không đọc được ảnh này.'); });
+  const side = Math.min(bitmap.width, bitmap.height); const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }); const g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); g.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+  return canvas.toDataURL('image/jpeg', .82);
+}
 
 export function ItemDetail({ id, config, onClose, onEdit }) {
   const { data, error } = useApi('/api/items/' + id);
@@ -25,8 +33,8 @@ export function ItemDetail({ id, config, onClose, onEdit }) {
         <thead><tr><th>Thời gian</th><th>Chứng từ</th><th>Kho</th><th className="num">Phát sinh</th><th className="num">Tồn sau</th><th className="num">Giá vốn</th></tr></thead>
         <tbody>{data.ledger.map((l) => <tr key={l.id}>
           <td>{fmtDateTime(l.occurred_at)}</td>
-          <td>{l.number ? <Link to={DOC_TYPES[l.type].path + '?open=' + l.document_id}>{l.number}</Link> : '—'}{' '}
-            <span className="muted">{l.reversal ? 'Hủy phiếu' : l.type === 'issue' ? reasons[l.reason] : DOC_TYPES[l.type]?.short}</span></td>
+          <td>{l.return_id ? <Link to={'/tra-hang?open=' + l.return_id}>{l.number}</Link> : l.number ? <Link to={DOC_TYPES[l.type].path + '?open=' + l.document_id}>{l.number}</Link> : '—'}{' '}
+            <span className="muted">{l.reversal ? 'Hủy phiếu' : l.return_id ? 'Khách trả hàng' : l.type === 'issue' ? reasons[l.reason] : DOC_TYPES[l.type]?.short}</span></td>
           <td>{l.warehouse_name}</td>
           <td className={'num ' + (l.delta > 0 ? 'text-green' : 'text-danger')}>{l.delta > 0 ? '+' : ''}{fmtQty(l.delta)}</td>
           <td className="num">{fmtQty(l.balance_after)}</td><td className="num muted">{fmtMoney(l.unit_cost)}</td>
@@ -44,12 +52,18 @@ export function ItemForm({ item, config, onClose, onSaved }) {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e }));
   async function save(e) {
     e.preventDefault(); setBusy(true); setError('');
-    try { await api('/api/items' + (item ? '/' + item.id : ''), item ? 'PUT' : 'POST', form); onSaved(); }
+    try {
+      const { image, ...data } = form; const { id } = await api('/api/items' + (item ? '/' + item.id : ''), item ? 'PUT' : 'POST', data);
+      if ((image ?? '') !== (item?.image ?? '')) await api(`/api/items/${id}/image`, 'PUT', { data: image ?? '' });
+      onSaved();
+    }
     catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   return <Modal title={item ? 'Sửa ' + config.labels.itemShort : 'Thêm ' + config.labels.item.toLowerCase()} onClose={onClose}
     footer={<><button className="button" onClick={onClose}>Bỏ qua</button><button className="button primary" form="item-form" disabled={busy}>Lưu</button></>}>
     <form id="item-form" className="form-grid" onSubmit={save}>
+      <div className="wide image-field"><Photo item={form} config={config} /><div><label className="button">{form.image ? 'Đổi ảnh' : 'Chọn ảnh'}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={async (e) => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; try { const image = await shrink(file); setForm((f) => ({ ...f, image })); setError(''); } catch (x) { setError(x.message); } }} /></label>
+        {form.image && <button type="button" className="linkish" onClick={() => setForm((f) => ({ ...f, image: '' }))}>Bỏ ảnh</button>}<small className="muted">Ảnh được cắt vuông và thu nhỏ trước khi lưu.</small></div></div>
       <Field label="Mã" hint={item ? '' : 'Bỏ trống để tự sinh'}><input value={form.code} onChange={set('code')} maxLength={40} /></Field>
       <Field label="Tên"><input value={form.name} onChange={set('name')} required maxLength={200} autoFocus /></Field>
       <Field label="Nhóm"><input list="category-list" value={form.category} onChange={set('category')} maxLength={80} />
@@ -95,7 +109,7 @@ export default function Items({ config, toast }) {
     <div className="table-wrap card flush"><table className="table">
       <thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>ĐVT</th><th className="num">Giá vốn</th><th className="num">Giá bán</th><th className="num">Tồn</th><th /></tr></thead>
       <tbody>{rows.map((i) => <tr key={i.id} className="clickable" onClick={() => setViewing(i.id)}>
-        <td><b>{i.code}</b></td><td>{i.name} {!i.active && <Badge>Ngừng</Badge>}</td><td>{i.category}</td><td>{i.unit}</td>
+        <td><b>{i.code}</b></td><td><span className="cell-item"><Photo item={i} config={config} /><span>{i.name}</span></span> {!i.active && <Badge>Ngừng</Badge>}</td><td>{i.category}</td><td>{i.unit}</td>
         <td className="num">{fmtMoney(i.cost)}</td><td className="num">{fmtMoney(i.price)}</td>
         <td className={'num ' + (i.on_hand <= 0 ? 'text-danger' : i.on_hand <= i.min_stock ? 'text-warn' : '')}>{fmtQty(i.on_hand)}</td>
         <td className="num"><button className="button compact" onClick={(e) => { e.stopPropagation(); setEditing(i); }}>Sửa</button></td>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtQty, fmtDateTime, normalize, DOC_TYPES, qtyStep, useLocation, downloadCsv } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Photo, More } from '../ui.jsx';
+import { PageHead, Modal, Field, Empty, MoneyInput, Link, Photo } from '../ui.jsx';
+import { List, Lead, Product, State, Money } from '../list.jsx';
 import Import from '../pages/Import.jsx';
 
 // Shrinks a chosen photo in the browser, so the database only keeps a small picture.
@@ -84,6 +85,8 @@ export function ItemForm({ item, config, onClose, onSaved }) {
   </Modal>;
 }
 
+const Level = ({ qty, min, unit, strong }) => <><span className={strong ? 'strong' : ''}>{fmtQty(qty)}</span> <span className="unit">{unit}</span>{qty <= 0 ? <small className="text-danger">hết hàng</small> : qty <= min && <small className="text-warn">dưới mức {fmtQty(min)}</small>}</>;
+
 export default function Items({ config, toast }) {
   const [shown, setShown] = useState(200);
   const { data, error, reload } = useApi('/api/items');
@@ -98,27 +101,26 @@ export default function Items({ config, toast }) {
     && (!f.stock || (f.stock === 'in' ? i.on_hand > 0 : f.stock === 'out' ? i.on_hand <= 0 : i.on_hand > 0 && i.on_hand <= i.min_stock))
     && normalize(i.code + ' ' + i.name + ' ' + i.barcode).includes(normalize(q)));
   return <>
-    <PageHead title={config.labels.item} sub={data ? (rows.length === data.length ? `${data.length} mã` : `${rows.length} / ${data.length} mã`) : ''}>
+    <PageHead title={config.labels.item}>
       {can('prices&stock') && <button className="button" onClick={() => setImporting(true)}>Nhập từ Excel</button>}
       {can('prices') && <button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.itemShort}</button>}
     </PageHead>
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên, mã vạch" values={f} onChange={setF} fields={[
+    <List name="l-item" rows={data && rows.slice(0, shown)} error={error} onOpen={(i) => setViewing(i.id)} count={rows.length} onMore={() => setShown(shown + 300)}
+      search={{ q, onQ: setQ, placeholder: 'Tìm tên, mã, mã vạch', values: f, onChange: setF, fields: [
       { key: 'category', label: 'Nhóm', type: 'select', options: (categories ?? []).map((c) => [c, c]) },
       { key: 'stock', label: 'Tồn kho', type: 'segmented', options: [['in', 'Còn hàng'], ['low', 'Dưới định mức'], ['out', 'Hết hàng']] },
       { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang kinh doanh'], ['false', 'Ngừng kinh doanh']] },
       { key: 'unit', label: 'Đơn vị tính', type: 'select', options: units.map((u) => [u, u]) },
-    ]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table t-item">
-      <thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>ĐVT</th>{can('cost') && <th className="num cost-col">Giá vốn</th>}<th className="num">Giá bán</th><th className="num">Tồn</th><th /></tr></thead>
-      <tbody>{rows.slice(0, shown).map((i) => <tr key={i.id} className="clickable" onClick={() => setViewing(i.id)}>
-        <td><b>{i.code}</b></td><td><span className="cell-item"><Photo item={i} config={config} /><span>{i.name}</span></span> {!i.active && <Badge>Ngừng</Badge>}</td><td>{i.category}</td><td>{i.unit}</td>
-        {can('cost') && <td className="num cost-col">{fmtMoney(i.cost)}</td>}<td className="num">{fmtMoney(i.price)}</td>
-        <td className={'num ' + (i.on_hand <= 0 ? 'text-danger' : i.on_hand <= i.min_stock ? 'text-warn' : '')}>{fmtQty(i.on_hand)}</td>
-        <td className="num">{can('prices') && <button className="button compact" onClick={(e) => { e.stopPropagation(); setEditing(i); }}>Sửa</button>}</td>
-      </tr>)}</tbody></table>
-      {data && !rows.length && <Empty>{q || Object.values(f ?? {}).some(Boolean) ? `Không có ${config.labels.itemShort} phù hợp.` : `Chưa có ${config.labels.itemShort} nào.`}</Empty>}<More shown={Math.min(shown, rows.length)} count={rows.length} onMore={() => setShown(shown + 300)} />
-    </div>
+    ] }}
+      columns={[
+        { key: 'item', title: config.labels.item, at: 'main', cell: (i) => <Product item={i} config={config} sub={i.code} tag={!i.active && <State>Ngừng bán</State>} /> },
+        { key: 'category', title: 'Nhóm', cell: (i) => <span className="quiet">{i.category}</span> },
+        { key: 'qty', title: 'Tồn kho', num: true, at: 'side', cell: (i) => <Level qty={i.on_hand} min={i.min_stock} unit={i.unit} /> },
+        can('cost') && { key: 'cost', title: 'Giá vốn', num: true, cell: (i) => <Money value={i.cost} quiet /> },
+        { key: 'price', title: 'Giá bán', num: true, at: 'end', cell: (i) => <Money value={i.price} /> },
+      ]}
+      foot={[`${rows.length.toLocaleString('vi-VN')} mã`]}
+      none={{ icon: 'box', title: `Chưa có ${config.labels.itemShort} nào`, note: 'Nhập danh sách đang có trong Excel hoặc thêm từng món.', action: can('prices&stock') && <button className="button primary" onClick={() => setImporting(true)}>Nhập từ Excel</button> }} />
     {viewing && <ItemDetail id={viewing} config={config} onClose={() => setViewing(null)} onEdit={can('prices') ? (it) => { setViewing(null); setEditing(it); } : undefined} />}
     {importing && <Import kind="items" config={config} onClose={() => setImporting(false)} onDone={(text) => { setImporting(false); reload(); toast(text); }} />}
     {editing && <ItemForm item={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)}
@@ -143,28 +145,24 @@ export function Stock({ config }) {
   const active = (warehouses ?? []).filter((w) => w.active);
   const total = rows.reduce((s, r) => s + r.value, 0);
   return <>
-    <PageHead title="Tồn kho" sub={`${rows.length} mã${can('cost') ? ` · giá trị ${fmtMoney(total)} ${config.currency.symbol}` : ''}`}>
+    <PageHead title="Tồn kho">
       {can('stock&cost') && <button className="button" onClick={() => downloadCsv('/api/stock.csv?' + params, 'ton-kho.csv')}>Xuất Excel</button>}
       {config.warehousePages && can('stock') && <Link className="button primary" to="/kiem-kho/moi">Kiểm kho</Link>}
     </PageHead>
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên" values={f} onChange={setF} fields={[
+    <List name="l-stock" rows={data && rows.slice(0, shown)} error={error} onOpen={(r) => setViewing(r.id)} count={rows.length} onMore={() => setShown(shown + 300)}
+      search={{ q, onQ: setQ, placeholder: 'Tìm tên, mã', values: f, onChange: setF, fields: [
       { key: 'warehouse', label: config.labels.warehouse, type: 'select', all: 'Tất cả ' + config.labels.warehouse.toLowerCase(), options: active.map((w) => [w.id, w.name]) },
       { key: 'filter', label: 'Trạng thái tồn', type: 'segmented', options: [['in', 'Còn hàng'], ['low', 'Sắp hết'], ['out', 'Hết hàng']] },
       { key: 'category', label: 'Nhóm', type: 'select', options: (categories ?? []).map((c) => [c, c]) },
-    ]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table t-stock">
-      <thead><tr><th>Mã</th><th>Tên</th><th>ĐVT</th>{!wh && active.length > 1 && active.map((w) => <th key={w.id} className="num">{w.name}</th>)}
-        <th className="num sum-col">{wh ? 'Tồn' : 'Tổng tồn'}</th><th className="num">Định mức</th>{can('cost') && <><th className="num">Giá vốn</th><th className="num sum-col">Giá trị tồn</th></>}</tr></thead>
-      <tbody>{rows.slice(0, shown).map((r) => <tr key={r.id} className="clickable" onClick={() => setViewing(r.id)}>
-        <td><b>{r.code}</b></td><td>{r.name}{r.qty <= 0 ? <Badge tone="red">Hết</Badge> : r.low && <Badge tone="amber">Sắp hết</Badge>}</td><td>{r.unit}</td>
-        {!wh && active.length > 1 && active.map((w) => <td key={w.id} className="num muted">{fmtQty(r.per_warehouse[w.id] ?? 0)}</td>)}
-        <td className="num sum-col"><b>{fmtQty(r.qty)}</b></td><td className="num muted">{fmtQty(r.min_stock)}</td>
-        {can('cost') && <><td className="num">{fmtMoney(r.cost)}</td><td className="num sum-col">{fmtMoney(r.value)}</td></>}
-      </tr>)}</tbody>
-      {rows.length > 0 && <tfoot><tr><td colSpan={3 + (!wh && active.length > 1 ? active.length : 0)}>Tổng</td>
-        <td className="num">{fmtQty(rows.reduce((s, r) => s + r.qty, 0))}</td><td />{can('cost') && <><td /><td className="num">{fmtMoney(total)}</td></>}</tr></tfoot>}
-    </table>{data && !rows.length && <Empty>Không có mã nào phù hợp.</Empty>}<More shown={Math.min(shown, rows.length)} count={rows.length} onMore={() => setShown(shown + 300)} /></div>
+    ] }}
+      columns={[
+        { key: 'item', title: config.labels.item, at: 'main', cell: (r) => <Lead title={r.name} sub={r.code} /> },
+        ...(!wh && active.length > 1 ? active.map((w) => ({ key: w.id, title: w.name, num: true, cell: (r) => <span className="quiet">{fmtQty(r.per_warehouse[w.id] ?? 0)}</span> })) : []),
+        { key: 'qty', title: wh ? 'Tồn' : 'Tổng tồn', num: true, at: 'end', cell: (r) => <Level qty={r.qty} min={r.min_stock} unit={r.unit} strong /> },
+        ...(can('cost') ? [{ key: 'cost', title: 'Giá vốn', num: true, cell: (r) => <Money value={r.cost} quiet /> }, { key: 'value', title: 'Giá trị tồn', num: true, at: 'side', cell: (r) => <Money value={r.value} quiet /> }] : []),
+      ]}
+      foot={[`${rows.length.toLocaleString('vi-VN')} mã`, rows.some((r) => r.low) && ['Cần nhập thêm', `${rows.filter((r) => r.low).length} mã`, 'text-warn'], can('cost') && ['Giá trị tồn', fmtMoney(total)]]}
+      none={{ icon: 'box', title: 'Chưa có hàng trong kho', note: 'Nhập hàng hoặc kiểm kho để ghi số lượng đang có.' }} />
     {viewing && <ItemDetail id={viewing} config={config} onClose={() => setViewing(null)} />}
   </>;
 }

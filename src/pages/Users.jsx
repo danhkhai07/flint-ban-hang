@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api, useApi, fmtDateTime } from '../lib.js';
-import { PageHead, Modal, Field, Badge } from '../ui.jsx';
+import { PageHead, Modal, Field } from '../ui.jsx';
+import { List, Person, State } from '../list.jsx';
 
 function UserForm({ user, roles, demo, onClose, onSaved }) {
   const [form, setForm] = useState(user ?? { name: '', username: '', role: 'cashier', active: true }); const [error, setError] = useState(''); const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -26,8 +27,8 @@ function Roles({ data, onSaved, toast }) {
 export default function Users({ config, toast }) {
   const { data, error, reload } = useApi('/api/users'); const [editing, setEditing] = useState(null); const host = config.auth.mode === 'host';
   return <><PageHead title="Tài khoản">{!host && <button className="button primary" onClick={() => setEditing('new')}>Thêm tài khoản</button>}</PageHead>{error && <p className="form-error">{error}</p>}
-    {host ? <p className="muted">Đăng nhập và tài khoản do trang web chính quản lý.</p> : <div className="table-wrap card flush"><table className="table roomy t-user"><thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Đăng nhập gần nhất</th></tr></thead>
-      <tbody>{data?.users.map((u) => <tr key={u.id} className="clickable" onClick={() => setEditing(u)}><td><b>{u.name}</b>{!u.active && <Badge>Đã khóa</Badge>}<small>{u.username}</small></td><td>{data.roles.find((r) => r.id === u.role)?.label}</td><td>{fmtDateTime(u.last_login) || 'Chưa đăng nhập'}</td></tr>)}</tbody></table></div>}
+    {host ? <p className="muted">Đăng nhập và tài khoản do trang web chính quản lý.</p> : <List name="l-user" rows={data?.users} onOpen={setEditing} columns={[{ key: 'who', title: 'Nhân viên', at: 'main', cell: (u) => <Person name={u.name} sub={u.username} tag={!u.active && <State>Đã khóa</State>} /> },
+      { key: 'role', title: 'Vai trò', at: 'end', cell: (u) => data.roles.find((r) => r.id === u.role)?.label }, { key: 'last', title: 'Đăng nhập gần nhất', cell: (u) => <span className="quiet">{fmtDateTime(u.last_login) || 'Chưa đăng nhập'}</span> }]} />}
     {data && <Roles data={data} onSaved={reload} toast={toast} />}
     {editing && <UserForm user={editing === 'new' ? null : editing} roles={data.roles} demo={config.auth.mode === 'demo'} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); toast('Đã lưu tài khoản.'); }} />}</>;
 }

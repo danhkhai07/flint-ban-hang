@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtQty, fmtDateTime, useLocation, navigate } from '../lib.js';
-import { PageHead, Modal, Badge, Empty, Link, FilterBar, Menu, Tabs, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Badge, Link, Menu, dateRange } from '../ui.jsx';
+import { List, Lead, Goods, State, Money, byDay } from '../list.jsx';
 import { ReturnSlip, usePrint } from '../print.jsx';
 import { ReceiptForm } from './Receipts.jsx';
 
@@ -35,18 +36,21 @@ export default function Returns({ config, toast }) {
   const { data, error, reload } = useApi('/api/returns?' + params);
   return <>
     <PageHead title={config.labels.return}><Link className="button primary" to="/don-hang?stage=delivered">Chọn đơn để trả hàng</Link></PageHead>
-    <Tabs label="Trạng thái" value={state} onChange={setState} tabs={[['', 'Tất cả'], ['pending', 'Chờ hoàn tiền'], ['done', 'Đã xong'], ['cancelled', 'Đã hủy']]} />
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số phiếu, số đơn, khách" values={f} onChange={setF} fields={[
+    <List name="l-return" rows={data?.rows} error={error} onOpen={(r) => setOpen(r.id)} group={byDay()}
+      tabs={{ label: 'Trạng thái', value: state, onChange: setState, tabs: [['', 'Tất cả'], ['pending', 'Chờ hoàn tiền'], ['done', 'Đã xong'], ['cancelled', 'Đã hủy']] }}
+      search={{ q, onQ: setQ, placeholder: 'Tìm số phiếu, số đơn, khách', values: f, onChange: setF, fields: [
       { key: 'time', label: 'Thời gian', type: 'daterange' }, { key: 'reason', label: 'Lý do', type: 'select', options: [...(config.returnReasons ?? []), config.failedDeliveryReason].filter(Boolean).map((r) => [r, r]) },
       { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
-      ...(warehouses?.length > 1 ? [{ key: 'warehouse', label: 'Nhập lại ' + config.labels.warehouse.toLowerCase(), type: 'select', options: warehouses.map((w) => [w.id, w.name]) }] : [])]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-return">
-      <thead><tr><th>Phiếu trả</th><th>{config.labels.customer}</th><th>Lý do</th><th>Trạng thái</th><th className="num">Trả lại khách</th></tr></thead>
-      <tbody>{data?.rows.map((r) => { const [tone, text] = stateOf(r); return <tr key={r.id} className="clickable" onClick={() => setOpen(r.id)}>
-        <td><b>{r.number}</b><small>{fmtDateTime(r.occurred_at)}</small></td><td>{r.customer_name}<small>từ {r.order_number}</small></td><td>{r.reason}</td><td><Badge tone={tone}>{text}</Badge></td><td className="num"><b>{fmtMoney(r.total)}</b>{r.pending > 0 && <small>còn hoàn {fmtMoney(r.pending)}</small>}</td></tr>; })}</tbody>
-      {data?.count > 0 && <tfoot><tr><td colSpan={4}>{data.count} phiếu{data.pending > 0 && <span className="muted"> · còn phải hoàn {fmtMoney(data.pending)}</span>}</td><td className="num">{fmtMoney(data.total)}</td></tr></tfoot>}</table>
-      {data && !data.count && <Empty>Không có phiếu trả nào phù hợp.</Empty>}</div>
+      ...(warehouses?.length > 1 ? [{ key: 'warehouse', label: 'Nhập lại ' + config.labels.warehouse.toLowerCase(), type: 'select', options: warehouses.map((w) => [w.id, w.name]) }] : [])] }}
+      columns={[
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={`${r.number} · từ đơn ${r.order_number}`} /> },
+        { key: 'goods', title: 'Hàng trả', at: 'sub', width: '28%', cell: (r) => <Goods goods={r.goods} count={r.line_count} /> },
+        { key: 'why', title: 'Lý do', cell: (r) => r.reason },
+        { key: 'state', title: 'Trạng thái', at: 'side', cell: (r) => { const [tone, text] = stateOf(r); return <State tone={tone}>{text}</State>; } },
+        { key: 'total', title: 'Trả lại khách', num: true, at: 'end', cell: (r) => <Money value={r.total} sub={r.pending > 0 && `còn hoàn ${fmtMoney(r.pending)}`} /> },
+      ]}
+      foot={data && [`${data.count} phiếu`, data.pending > 0 && ['Còn phải hoàn', fmtMoney(data.pending)], ['Tổng', fmtMoney(data.total)]]}
+      none={{ icon: 'undo', title: 'Chưa có khách trả hàng', note: 'Mở đơn đã giao rồi chọn Khách trả hàng. Hàng sẽ nhập lại kho và trừ vào công nợ.' }} />
     {open && <ReturnDetail key={open} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/tra-hang'); }} />}
   </>;
 }

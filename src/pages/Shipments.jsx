@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { api, useApi, fmtMoney, fmtDateTime, useLocation, navigate, SHIP, SHIP_ACTION, SHIP_TONES } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, Link, FilterBar, Menu, MoneyInput, Tabs, dateRange } from '../ui.jsx';
+import { api, can, useApi, fmtMoney, fmtDateTime, useLocation, navigate, SHIP, SHIP_ACTION, SHIP_TONES } from '../lib.js';
+import { PageHead, Modal, Field, Badge, Link, Menu, MoneyInput, dateRange } from '../ui.jsx';
+import { List, Lead, State, Money, byDay } from '../list.jsx';
 
 // Create (for an order) or edit a shipment.
 export function ShipmentForm({ shipment, order, config, onClose, onSaved }) {
@@ -53,17 +54,20 @@ export default function Shipments({ config, toast }) {
   const params = new URLSearchParams(Object.entries({ q, state, from, to, carrier: f.carrier, cod: f.cod, customer: f.customer }).filter(([, v]) => v));
   const { data, error, reload } = useApi('/api/shipments?' + params); const n = data?.states ?? {};
   return <>
-    <PageHead title={config.labels.shipment}><Link className="button primary" to="/pos">Bán giao hàng</Link></PageHead>
-    <Tabs label="Trạng thái" value={state} onChange={setState} tabs={[['', 'Tất cả', n.all], ['open', 'Đang xử lý', (n.pending ?? 0) + (n.handed ?? 0) + (n.shipping ?? 0)], ['delivered', 'Đã giao', n.delivered ?? 0], ['failed', 'Thất bại', n.failed ?? 0], ['returned', 'Đã hoàn về', n.returned ?? 0], ['cancelled', 'Đã hủy', n.cancelled ?? 0]]} />
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm số vận đơn, mã, người nhận, SĐT" values={f} onChange={setF} fields={[{ key: 'time', label: 'Thời gian', type: 'daterange' }, { key: 'cod', label: 'Tiền thu hộ', type: 'segmented', options: [['pending', 'Đã giao, chờ nhận tiền'], ['done', 'Đã nhận tiền']] },
-      { key: 'carrier', label: 'Đơn vị giao', type: 'select', options: (config.carriers ?? []).map((c) => [c, c]) }, { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) }]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-ship">
-      <thead><tr><th>Vận đơn</th><th>Người nhận</th><th>Đơn vị giao</th><th>Trạng thái</th><th className="num">Thu hộ</th></tr></thead>
-      <tbody>{data?.rows.map((h) => <tr key={h.id} className="clickable" onClick={() => setOpen(h.id)}><td><b>{h.number}</b><small>{h.order_number} · {fmtDateTime(h.occurred_at)}</small></td><td>{h.recipient}<small className="clip">{h.address}</small></td><td>{h.carrier || 'Chưa chọn'}{h.tracking && <small>{h.tracking}</small>}</td>
-        <td><Badge tone={SHIP_TONES[h.status]}>{SHIP[h.status]}</Badge></td><td className="num">{h.cod ? <><b>{fmtMoney(h.cod)}</b><small className={h.receipt_number ? 'text-green' : ''}>{h.receipt_number ? 'đã nhận' : h.cod_pending ? 'chưa nhận' : ''}</small></> : <span className="muted">Không</span>}</td></tr>)}</tbody>
-      {data?.count > 0 && <tfoot><tr><td colSpan={4}>{data.count} vận đơn{data.cost > 0 && <span className="muted"> · phí giao đã trả {fmtMoney(data.cost)}</span>}</td><td className="num">{data.cod_pending > 0 && `Chờ nhận ${fmtMoney(data.cod_pending)}`}</td></tr></tfoot>}</table>
-      {data && !data.count && <Empty>Không có vận đơn nào phù hợp.</Empty>}</div>
+    <PageHead title={config.labels.shipment}>{can('sell') && <Link className="button primary" to="/pos">Bán giao hàng</Link>}</PageHead>
+    <List name="l-ship" rows={data?.rows} error={error} onOpen={(h) => setOpen(h.id)} group={byDay()}
+      tabs={{ label: 'Trạng thái', value: state, onChange: setState, tabs: [['', 'Tất cả', n.all], ['open', 'Đang xử lý', (n.pending ?? 0) + (n.handed ?? 0) + (n.shipping ?? 0)], ['delivered', 'Đã giao', n.delivered ?? 0], ['failed', 'Thất bại', n.failed ?? 0], ['returned', 'Đã hoàn về', n.returned ?? 0], ['cancelled', 'Đã hủy', n.cancelled ?? 0]] }}
+      search={{ q, onQ: setQ, placeholder: 'Tìm vận đơn, người nhận, SĐT', values: f, onChange: setF, fields: [{ key: 'time', label: 'Thời gian', type: 'daterange' }, { key: 'cod', label: 'Tiền thu hộ', type: 'segmented', options: [['pending', 'Đã giao, chờ nhận tiền'], ['done', 'Đã nhận tiền']] },
+      { key: 'carrier', label: 'Đơn vị giao', type: 'select', options: (config.carriers ?? []).map((c) => [c, c]) }, { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) }] }}
+      columns={[
+        { key: 'who', title: 'Người nhận', at: 'main', cell: (h) => <Lead title={h.recipient} sub={`${h.number} · đơn ${h.order_number}`} /> },
+        { key: 'where', title: 'Địa chỉ', at: 'sub', width: '30%', cell: (h) => <span className="two">{h.address}</span> },
+        { key: 'by', title: 'Đơn vị giao', cell: (h) => <>{h.carrier || <span className="muted">Chưa chọn</span>}{h.tracking && <small>{h.tracking}</small>}</> },
+        { key: 'state', title: 'Trạng thái', at: 'side', cell: (h) => <State tone={SHIP_TONES[h.status]}>{SHIP[h.status]}</State> },
+        { key: 'cod', title: 'Thu hộ', num: true, at: 'end', cell: (h) => h.cod ? <Money value={h.cod} sub={h.receipt_number ? 'đã nhận tiền' : h.cod_pending ? 'chưa nhận tiền' : ''} /> : <span className="muted">Không thu</span> },
+      ]}
+      foot={data && [`${data.count} vận đơn`, data.cost > 0 && ['Phí giao đã trả', fmtMoney(data.cost)], data.cod_pending > 0 && ['Tiền thu hộ chờ nhận', fmtMoney(data.cod_pending)]]}
+      none={{ title: 'Chưa có vận đơn nào', note: 'Chọn Giao hàng khi bán tại quầy, hoặc tạo vận đơn từ một đơn hàng.', action: can('sell') && <Link className="button primary" to="/pos">Bán giao hàng</Link> }} />
     {open && <ShipmentDetail key={open} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/giao-hang'); }} />}
   </>;
 }

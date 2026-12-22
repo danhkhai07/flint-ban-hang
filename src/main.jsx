@@ -5,6 +5,7 @@ import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import './styles.css';
 import './sales.css';
+import './list.css';
 import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, DOC_TYPES } from './lib.js';
 import { Link, Menu, Section, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
@@ -101,7 +102,8 @@ function App() {
     <nav className={'sidebar' + (menu ? ' open' : '')} aria-label="Điều hướng">
       <Link to="/" className="brand">{config.brand.logo && <img src={asset(config.brand.logo)} alt="" />}<span>{config.brand.name.replace(/^Flint /, '')}</span></Link>
       {can('sell') && <Link to="/pos" className="pos-link"><Icon name="pos" />Bán tại quầy</Link>}
-      {menuItems.map((x) => <Link key={x.label} to={x.links[0][0]} className={x === section ? 'active' : ''} aria-current={x === section ? 'page' : undefined}><Icon name={x.icon} />{x.label}</Link>)}
+      {menuItems.map((x) => <React.Fragment key={x.label}><Link to={x.links[0][0]} className={x === section ? 'active' : ''}><Icon name={x.icon} />{x.label}</Link>
+        {x === section && x.links.length > 1 && <div className="subnav">{x.links.map(([to, label]) => <Link key={to} to={to} className={within(to) ? 'here' : ''} aria-current={within(to) ? 'page' : undefined}>{label}</Link>)}</div>}</React.Fragment>)}
       <div className="me">{config.auth.mode === 'demo' ? <label><span>Bản demo, xem với vai trò</span><select value={demoRole()} onChange={(e) => setDemoRole(e.target.value)}>{config.roles.filter((r) => ['owner', 'manager', 'cashier', 'stock'].includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
         : config.auth.mode === 'own' ? <><div><b>{config.user.name}</b><small>{config.roles.find((r) => r.id === config.user.role)?.label}</small></div><Menu label="⋯" items={[{ label: 'Đổi mật khẩu', onClick: () => setPassword(true) }, { label: 'Đăng xuất', onClick: async () => { await api('/api/logout', 'POST', {}); load(); } }]} /></> : <b>{config.user.name}</b>}</div>
     </nav>

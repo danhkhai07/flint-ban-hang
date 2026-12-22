@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { api, can, useApi, fmtMoney, fmtQty, fmtDay, normalize, bookPrice } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, FilterBar, MoneyInput, Photo, More } from '../ui.jsx';
+import { api, can, useApi, fmtQty, fmtDay, normalize, bookPrice } from '../lib.js';
+import { PageHead, Modal, Field, MoneyInput } from '../ui.jsx';
+import { List, Product, Money } from '../list.jsx';
 import { Icon } from '../icons.jsx';
 
 const percentText = (p) => p ? `${p > 0 ? 'tăng' : 'giảm'} ${fmtQty(Math.abs(p))}% so với giá bán` : 'bằng giá bán';
@@ -37,19 +38,19 @@ export default function PriceBooks({ config, toast }) {
   const who = book && [...book.groups.map((g) => config.customerGroups.find((x) => x.id === g)?.label), ...book.customers.map((c) => customers?.find((x) => x.id === c)?.name)].filter(Boolean).join(', ');
   return <>
     <PageHead title={config.labels.priceBook}><button className="button primary" onClick={() => setEditing('new')}>Thêm bảng giá</button></PageHead>
-    {books && !books.length && <div className="card"><Empty>Chưa có bảng giá. Mọi khách đang mua theo giá bán của từng mặt hàng.</Empty></div>}
-    {book && <div className="book-layout"><nav className="card book-list" aria-label="Các bảng giá">{books.map((b) => <button key={b.id} aria-pressed={b.id === book.id} onClick={() => pickBook(b.id)}><b>{b.name}</b><small>{percentText(b.percent)}</small>{!b.running && <Badge>{b.active ? 'Ngoài thời gian' : 'Tạm ngừng'}</Badge>}</button>)}</nav>
-      <section>
-        <div className="card book-head"><div><h2>{book.name}</h2><p className="muted">{[percentText(book.percent), who ? 'tự áp dụng cho ' + who : 'chọn tay ở trang bán hàng', (book.starts || book.ends) && `hiệu lực ${fmtDay(book.starts) || '…'} đến ${fmtDay(book.ends) || '…'}`].filter(Boolean).join(' · ')}</p></div>
-          <div className="page-actions"><button className="button" onClick={() => setEditing(book)}>Sửa điều kiện</button><button className="icon-btn" aria-label="Xóa bảng giá" onClick={remove}><Icon name="trash" /></button></div></div>
-        <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên hàng" values={f} onChange={setF} fields={[{ key: 'own', label: 'Giá riêng', type: 'segmented', options: [['yes', 'Đã đặt giá riêng'], ['no', 'Theo tỷ lệ']] }, { key: 'category', label: 'Nhóm hàng', type: 'select', options: [...new Set((items ?? []).map((i) => i.category).filter(Boolean))].map((c) => [c, c]) }]} />
-        {error && <p className="form-error">{error}</p>}
-        <div className="table-wrap card flush"><table className="table t-price"><thead><tr><th>Hàng</th>{can('cost') && <th className="num">Giá vốn</th>}<th className="num">Giá bán</th><th className="num">Giá trong bảng</th></tr></thead>
-          <tbody>{rows.slice(0, shown).map((i) => { const own = prices[i.id]; const price = own ?? auto(i); return <tr key={i.id}><td><div className="cell-item"><Photo item={i} config={config} /><div><b>{i.name}</b><small>{i.code}</small></div></div></td>{can('cost') && <td className="num muted">{fmtMoney(i.cost)}</td>}<td className="num">{fmtMoney(i.price)}</td>
-            <td className="num"><div className="price-cell">{own !== undefined && <button className="icon-btn" aria-label={'Bỏ giá riêng ' + i.name} title="Quay về theo tỷ lệ" onClick={() => setPrice(i.id, null)}><Icon name="undo" size={16} /></button>}<MoneyInput className={'num-input wide' + (own !== undefined ? ' own' : '')} value={price} aria-label={'Giá ' + i.name} onChange={(v) => setPrice(i.id, v)} /></div>{price < i.cost && <small className="text-danger">thấp hơn giá vốn</small>}</td></tr>; })}</tbody></table>
-          {items && !rows.length && <Empty>Không có hàng phù hợp.</Empty>}<More shown={Math.min(shown, rows.length)} count={rows.length} onMore={() => setShown(shown + 300)} /></div>
-        {draft && <div className="save-bar card"><span>Giá vừa sửa chưa được lưu.</span><button className="button" onClick={() => setDraft(null)}>Bỏ thay đổi</button><button className="button primary" disabled={busy} onClick={save}>Lưu bảng giá</button></div>}
-      </section></div>}
+    <List name="l-price" rows={!books ? undefined : !book ? [] : items && rows.slice(0, shown)} error={error} count={book ? rows.length : 0} onMore={() => setShown(shown + 300)}
+      head={book && <><nav className="book-tabs" aria-label="Các bảng giá">{books.map((b) => <button key={b.id} type="button" aria-pressed={b.id === book.id} onClick={() => pickBook(b.id)}><b>{b.name}</b><small>{!b.running ? (b.active ? 'Ngoài thời gian' : 'Tạm ngừng') : percentText(b.percent)}</small></button>)}</nav>
+        <div className="book-about"><p>{[who ? 'Tự áp dụng cho ' + who : 'Chọn tay ở trang bán hàng', (book.starts || book.ends) && `hiệu lực ${fmtDay(book.starts) || '…'} đến ${fmtDay(book.ends) || '…'}`].filter(Boolean).join(', ')}.</p><button type="button" className="linkish" onClick={() => setEditing(book)}>Sửa điều kiện</button><button type="button" className="icon-btn" aria-label="Xóa bảng giá" onClick={remove}><Icon name="trash" size={18} /></button></div></>}
+      search={book && { q, onQ: setQ, placeholder: 'Tìm tên, mã hàng', values: f, onChange: setF, fields: [{ key: 'own', label: 'Giá riêng', type: 'segmented', options: [['yes', 'Đã đặt giá riêng'], ['no', 'Theo tỷ lệ']] }, { key: 'category', label: 'Nhóm hàng', type: 'select', options: [...new Set((items ?? []).map((i) => i.category).filter(Boolean))].map((c) => [c, c]) }] }}
+      columns={[
+        { key: 'item', title: config.labels.item, at: 'main', cell: (i) => <Product item={i} config={config} sub={i.code} /> },
+        can('cost') && { key: 'cost', title: 'Giá vốn', num: true, cell: (i) => <Money value={i.cost} quiet /> },
+        { key: 'price', title: 'Giá bán', num: true, at: 'sub', cell: (i) => <Money value={i.price} quiet /> },
+        { key: 'own', title: 'Giá trong bảng', num: true, at: 'end', width: 210, cell: (i) => { const own = prices[i.id]; const price = own ?? auto(i); return <><div className="price-cell">{own !== undefined && <button className="icon-btn" aria-label={'Bỏ giá riêng ' + i.name} title="Quay về theo tỷ lệ" onClick={() => setPrice(i.id, null)}><Icon name="undo" size={16} /></button>}<MoneyInput className={'num-input wide' + (own !== undefined ? ' own' : '')} value={price} aria-label={'Giá ' + i.name} onChange={(v) => setPrice(i.id, v)} /></div>{price < i.cost && <small className="text-danger">thấp hơn giá vốn</small>}</>; } },
+      ]}
+      foot={[`${rows.length.toLocaleString('vi-VN')} mã`, Object.keys(prices).length > 0 && ['Đặt giá riêng', `${Object.keys(prices).length} mã`]]}
+      none={{ icon: 'box', title: 'Chưa có bảng giá', note: 'Mọi khách đang mua theo giá bán của từng mặt hàng. Tạo bảng giá để giảm theo nhóm khách, khách riêng hoặc theo đợt.', action: <button className="button primary" onClick={() => setEditing('new')}>Thêm bảng giá</button> }} />
+    {draft && <div className="save-bar card"><span>Giá vừa sửa chưa được lưu.</span><button className="button" onClick={() => setDraft(null)}>Bỏ thay đổi</button><button className="button primary" disabled={busy} onClick={save}>Lưu bảng giá</button></div>}
     {editing && <BookForm book={editing === 'new' ? null : editing} config={config} customers={customers ?? []} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); setChosen(id); reload(); toast('Đã lưu bảng giá.'); }} />}
   </>;
 }

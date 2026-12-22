@@ -318,7 +318,16 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     if (stage) rows = rows.filter((d) => stage === 'open' ? ['confirmed', 'partial'].includes(d.stage) : stage === 'returned' ? d.returned : stage === 'returnable' ? d.o.billed + d.o.returned_total > 0 && d.returned !== 'all' : d.stage === stage);
     const live = rows.filter((d) => !['cancelled', 'rejected', 'draft'].includes(d.stage));
     const [offset, limit] = page(params); const shown = rows.slice(offset, offset + limit).map((d) => d.id);
-    return { stages, count: rows.length, total: sum(live, (d) => d.o?.net ?? d.total), outstanding: sum(live, (d) => d.o?.outstanding ?? 0), rows: fullDocs(shown, b) };
+    return { stages, count: rows.length, total: sum(live, (d) => d.o?.net ?? d.total), outstanding: sum(live, (d) => d.o?.outstanding ?? 0), rows: withGoods(fullDocs(shown, b), 'sales_lines', 'doc_id') };
+  }
+  // The first goods of each document, so a list can say what was sold.
+  function withGoods(rows, table, key) {
+    const images = extras.images(); const out = new Map();
+    for (const l of all(`SELECT l.${key} AS doc, i.id, i.name FROM ${table} l JOIN items i ON i.id=l.item_id WHERE l.${key} IN (SELECT value FROM json_each(?)) ORDER BY l.id`, JSON.stringify(rows.map((r) => r.id)))) {
+      const list = out.get(l.doc) ?? out.set(l.doc, { goods: [], n: 0 }).get(l.doc); list.n += 1; if (list.goods.length < 3) list.goods.push({ name: l.name, image: images[l.id] ?? '' });
+    }
+    for (const r of rows) { r.goods = out.get(r.id)?.goods ?? []; r.line_count = out.get(r.id)?.n ?? 0; }
+    return rows;
   }
   function fullDocs(ids, b) {
     const full = new Map(all(`SELECT s.*, c.name AS customer_name, c.code AS customer_code, c.phone AS customer_phone, w.name AS warehouse_name,
@@ -562,7 +571,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     const state = params.get('state');
     if (state) rows = rows.filter((r) => state === 'pending' ? r.pending > 0 : state === 'cancelled' ? r.cancelled : !r.cancelled && !r.pending);
     const live = rows.filter((r) => !r.cancelled);
-    return { count: rows.length, total: sum(live, (r) => r.total), pending: sum(live, (r) => r.pending), rows: rows.slice(0, 500) };
+    return { count: rows.length, total: sum(live, (r) => r.total), pending: sum(live, (r) => r.pending), rows: withGoods(rows.slice(0, 500), 'sales_return_lines', 'return_id') };
   }
   function getReturn(id) {
     const r = one(`${returnSelect} WHERE r.id=?`, id);

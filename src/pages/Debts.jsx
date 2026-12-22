@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { can, useApi, fmtMoney, normalize, downloadCsv } from '../lib.js';
-import { PageHead, Badge, Empty, FilterBar } from '../ui.jsx';
+import { PageHead } from '../ui.jsx';
+import { List, Person, State, Money } from '../list.jsx';
 import { CustomerDetail } from './Customers.jsx';
 import { ReceiptForm } from './Receipts.jsx';
 
@@ -24,23 +25,22 @@ export default function Debts({ config, toast }) {
   return <>
     <PageHead title="Thu tiền và công nợ">
       {can('reports') && <button className="button" onClick={() => downloadCsv('/api/debts.csv', 'cong-no-khach.csv')}>Xuất Excel</button>}<button className="button primary" onClick={() => setPay('any')}>Thu tiền khách</button></PageHead>
-    
-    {data && <section className="card debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => c.receivable))}<small> {config.currency.symbol}</small></strong>{total(prepaid) > 0 && <small>đã trừ {fmtMoney(total(prepaid))} khách trả trước</small>}</div>
-      <div className="debt-ages"><AgeBar aging={aging} /><dl>{BUCKETS.map(([k, l]) => <div key={k}><dt><i className={'age-' + k} />{l}</dt><dd>{fmtMoney(aging[k])}</dd></div>)}</dl></div></section>}
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên, SĐT" values={f} onChange={setF} fields={[
+    <List name="l-debt" rows={data && rows} error={error} onOpen={(c) => setViewing(c.id)}
+      head={rows.length > 0 && <div className="debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => Math.max(0, c.receivable)))}<small> {config.currency.symbol}</small></strong>{total(prepaid) > 0 && <small>khách trả trước {fmtMoney(total(prepaid))}</small>}</div>
+        <div className="debt-ages"><AgeBar aging={aging} /><dl>{BUCKETS.map(([k, l]) => <div key={k} className={aging[k] ? '' : 'zero'}><dt><i className={'age-' + k} />{l}</dt><dd>{fmtMoney(aging[k])}</dd></div>)}</dl></div></div>}
+      search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã', values: f, onChange: setF, fields: [
       { key: 'age', label: 'Tuổi nợ', type: 'segmented', options: [...BUCKETS, ['prepaid', 'Có tiền trả trước']] },
       { key: 'group', label: 'Nhóm khách', type: 'select', options: config.customerGroups.map((g) => [g.id, g.label]) },
       { key: 'limit', label: 'Chỉ khách vượt hạn mức nợ', type: 'check' },
-    ]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-debt">
-      <thead><tr><th>{config.labels.customer}</th><th>Tuổi nợ</th><th className="num">Quá hạn</th><th className="num">Tổng nợ</th><th /></tr></thead>
-      <tbody>{rows.map((c) => <tr key={c.id} className="clickable" onClick={() => setViewing(c.id)}>
-        <td><b>{c.name}</b>{c.credit_limit > 0 && c.receivable > c.credit_limit && <Badge tone="red">Vượt hạn mức</Badge>}<small>{c.phone || c.code}</small></td><td className="age-cell"><AgeBar thin aging={c.aging} /></td>
-        <td className="num">{c.overdue > 0 ? <span className="text-danger">{fmtMoney(c.overdue)}<small className="text-danger">trễ {c.late_days} ngày</small></span> : <span className="muted">0</span>}</td>
-        <td className="num"><b>{fmtMoney(c.receivable)}</b>{prepaid(c) > 0 && <small>đã trừ {fmtMoney(prepaid(c))} trả trước</small>}</td>
-        <td className="num"><button className="button compact" onClick={(e) => { e.stopPropagation(); setPay(c.id); }}>Thu tiền</button></td></tr>)}</tbody>
-    </table>{data && !rows.length && <Empty>Không có khách nợ phù hợp.</Empty>}</div>
+    ] }}
+      columns={[
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (c) => <Person name={c.name} sub={c.phone || c.code} tag={c.credit_limit > 0 && c.receivable > c.credit_limit && <State tone="red">Vượt hạn mức</State>} /> },
+        { key: 'age', title: 'Tuổi nợ', at: 'more', width: '24%', cell: (c) => <AgeBar thin aging={c.aging} /> },
+        { key: 'late', title: 'Quá hạn', num: true, at: 'sub', cell: (c) => c.overdue > 0 ? <Money value={c.overdue} quiet tone="text-danger" sub={`trễ ${c.late_days} ngày`} /> : <span className="muted">Trong hạn</span> },
+        { key: 'total', title: 'Còn nợ', num: true, at: 'end', cell: (c) => c.receivable < 0 ? <><span className="text-green">{fmtMoney(-c.receivable)}</span><small>trả trước</small></> : <Money value={c.receivable} sub={prepaid(c) > 0 && `đã trừ ${fmtMoney(prepaid(c))}`} /> },
+        can('money|sell') && { key: 'pay', title: '', num: true, at: 'side', cell: (c) => <button className="button compact" onClick={(e) => { e.stopPropagation(); setPay(c.id); }}>Thu tiền</button> },
+      ]}
+      none={{ icon: 'money', title: 'Không có khách nào đang nợ', note: 'Đơn bán ghi nợ sẽ hiện ở đây, kèm số ngày trễ hạn.' }} />
     {viewing && <CustomerDetail id={viewing} config={config} toast={toast} onChanged={reload} onClose={() => setViewing(null)} />}
     {pay && <ReceiptForm config={config} customerId={pay === 'any' ? '' : pay} onClose={() => setPay(null)} onSaved={(r) => { setPay(null); reload(); toast(`Đã lưu ${r.number}.`); }} />}
   </>;

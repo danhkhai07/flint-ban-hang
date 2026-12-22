@@ -15,8 +15,9 @@ export const Section = createContext(null);
 export function PageHead({ title, children, sub }) {
   const section = useContext(Section); const here = section?.links.length > 1 && section.links.some(([to]) => to === section.path);
   return <div className="page-head">
-    <div>{here ? <nav className="heads" aria-label={section.label}>{section.links.map(([to, label]) => to === section.path ? <h1 key={to}>{label}</h1> : <Link key={to} to={to}>{label}</Link>)}</nav> : <h1>{title}</h1>}{sub && <p className="muted">{sub}</p>}</div>
+    <div><h1>{here ? section.links.find(([to]) => to === section.path)[1] : title}</h1>{sub && <p className="muted">{sub}</p>}</div>
     {children && <div className="page-actions">{children}</div>}
+    {here && <nav className="heads" aria-label={section.label}>{section.links.map(([to, label]) => <Link key={to} to={to} aria-current={to === section.path ? 'page' : undefined}>{label}</Link>)}</nav>}
   </div>;
 }
 
@@ -187,7 +188,7 @@ export function dateRange(v) {
   };
   return (map[v.preset] ?? []).map((d) => d?.toISOString());
 }
-const isSet = (f, v) => f.type === 'daterange' ? Boolean(v?.preset && (v.preset !== 'custom' || v.from || v.to)) : f.type === 'check' ? Boolean(v) : v !== undefined && v !== '';
+export const isSet = (f, v) => f.type === 'daterange' ? Boolean(v?.preset && (v.preset !== 'custom' || v.from || v.to)) : f.type === 'check' ? Boolean(v) : v !== undefined && v !== '';
 function display(f, v) {
   if (f.type === 'check') return f.label;
   if (f.type === 'daterange') {

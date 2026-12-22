@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtDate, fmtDay, normalize, useLocation, navigate, ORDER_STAGES, QUOTE_STAGES, TONES } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Meter, Tabs, dateRange, More } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, Meter, Tabs, dateRange } from '../ui.jsx';
+import { List, Person, State, Money, ago } from '../list.jsx';
 import { ReceiptForm } from './Receipts.jsx';
 import Import from './Import.jsx';
 
@@ -95,20 +96,23 @@ export default function Customers({ config, toast }) {
   return <>
     <PageHead title={config.labels.customer}>{can('customers') && <button className="button" onClick={() => setImporting(true)}>Nhập từ Excel</button>}
       {can('sell') && <button className="button primary" onClick={() => setEditing('new')}>Thêm {label}</button>}</PageHead>
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên, SĐT, MST" values={f} onChange={setF} fields={[
+    <List name="l-customer" rows={data && rows.slice(0, shown)} error={error} onOpen={(c) => setViewing(c.id)} count={rows.length} onMore={() => setShown(shown + 300)}
+      search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã, MST', values: f, onChange: setF, fields: [
       { key: 'group', label: 'Nhóm khách', type: 'select', options: config.customerGroups.map((g) => [g.id, g.label]) },
       { key: 'debt', label: 'Công nợ', type: 'segmented', options: [['yes', 'Còn nợ'], ['late', 'Quá hạn'], ['over', 'Vượt hạn mức'], ['credit', 'Trả trước'], ['no', 'Hết nợ']] },
       { key: 'activity', label: 'Giao dịch gần nhất', type: 'daterange' },
       { key: 'area', label: 'Khu vực', type: 'select', options: [...new Set((data ?? []).map(district).filter(Boolean))].sort().map((a) => [a, a]) },
       { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang giao dịch'], ['false', 'Ngừng']] },
-    ]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-customer">
-      <thead><tr><th>{config.labels.customer}</th><th>Nhóm</th><th>Gần nhất</th><th className="num">Đã mua</th><th className="num">Đang nợ</th></tr></thead>
-      <tbody>{rows.slice(0, shown).map((c) => <tr key={c.id} className="clickable" onClick={() => setViewing(c.id)}>
-        <td><b>{c.name}</b>{!c.active && <Badge>Ngừng</Badge>}{c.credit_limit > 0 && c.receivable > c.credit_limit && <Badge tone="red">Vượt hạn mức</Badge>}<small>{c.phone || c.code}</small></td><td>{c.group}</td><td>{fmtDate(c.last_activity)}</td>
-        <td className="num">{fmtMoney(c.billed)}</td><td className="num">{c.receivable < 0 ? <span className="text-green">Trả trước {fmtMoney(-c.receivable)}</span> : <b className={c.receivable ? '' : 'muted'}>{fmtMoney(c.receivable)}</b>}{c.overdue > 0 && <small className="text-danger">quá hạn {fmtMoney(c.overdue)}</small>}</td>
-      </tr>)}</tbody></table>{data && !rows.length && <Empty>Không có {label} phù hợp.</Empty>}<More shown={Math.min(shown, rows.length)} count={rows.length} onMore={() => setShown(shown + 300)} /></div>
+    ] }}
+      columns={[
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (c) => <Person name={c.name} sub={c.phone || c.code} tag={!c.active ? <State>Ngừng</State> : c.credit_limit > 0 && c.receivable > c.credit_limit && <State tone="red">Vượt hạn mức</State>} /> },
+        { key: 'group', title: 'Nhóm', cell: (c) => <span className="quiet">{c.group}</span> },
+        { key: 'last', title: 'Mua gần nhất', cell: (c) => <span className="quiet">{ago(c.last_activity) || 'Chưa mua'}</span> },
+        { key: 'bought', title: 'Đã mua', num: true, cell: (c) => <Money value={c.billed} quiet /> },
+        { key: 'debt', title: 'Đang nợ', num: true, at: 'end', cell: (c) => c.receivable < 0 ? <><span className="text-green">{fmtMoney(-c.receivable)}</span><small>trả trước</small></> : c.receivable || c.overdue > 0 ? <><span className="strong">{fmtMoney(c.receivable)}</span>{c.overdue > 0 && <small className="text-danger">quá hạn {fmtMoney(c.overdue)}</small>}</> : <span className="muted">Không nợ</span> },
+      ]}
+      foot={[`${rows.length.toLocaleString('vi-VN')} ${label}`, ['Đang nợ', fmtMoney(rows.reduce((s, c) => s + Math.max(0, c.receivable), 0))]]}
+      none={{ icon: 'users', title: `Chưa có ${label} nào`, note: 'Thêm từng khách hoặc nhập danh sách đang có trong Excel.', action: can('customers') && <button className="button" onClick={() => setImporting(true)}>Nhập từ Excel</button> }} />
     {viewing && <CustomerDetail id={viewing} config={config} toast={toast} onChanged={reload} onClose={() => { setViewing(null); if (openId) navigate('/khach-hang'); }} onEdit={(c) => { setViewing(null); setEditing(c); }} />}
     {importing && <Import kind="customers" config={config} onClose={() => setImporting(false)} onDone={(text) => { setImporting(false); reload(); toast(text); }} />}
     {editing && <CustomerForm customer={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); toast(`Đã lưu ${label}.`); }} />}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api, useApi, fmtMoney, fmtDateTime } from '../lib.js';
 import { PageHead, Modal, Field, Empty, MoneyInput } from '../ui.jsx';
+import { List, Person, State, Money } from '../list.jsx';
 
 const Line = ({ label, children, strong }) => <div className={strong ? 'strong' : ''}><dt>{label}</dt><dd>{children}</dd></div>;
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtMoney(Math.abs(n));
@@ -45,10 +46,13 @@ export function MyShift({ config, onClose, toast }) {
 }
 export default function Shifts({ config }) {
   const { data, error } = useApi('/api/shifts'); const [open, setOpen] = useState(null);
-  return <><PageHead title="Chốt ca" />{error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-shift"><thead><tr><th>Ca</th><th>Nhân viên</th><th className="num">Đã thu</th><th className="num">Tiền mặt phải có</th><th className="num">Chênh lệch</th></tr></thead>
-      <tbody>{data?.map((s) => { const gap = s.closed_at ? s.counted_cash - s.expected_cash : null; return <tr key={s.id} className="clickable" onClick={() => setOpen(s)}><td><b>{s.number}</b><small>{fmtDateTime(s.opened_at)}</small></td><td>{s.user_name}<small>{s.closed_at ? 'Chốt lúc ' + fmtDateTime(s.closed_at) : 'Đang mở'}</small></td>
-        <td className="num">{fmtMoney(s.collected - s.refunded)}</td><td className="num">{fmtMoney(s.closed_at ? s.expected_cash : s.expected)}</td><td className={'num' + (gap < 0 ? ' text-danger' : '')}>{gap === null ? '' : gap ? signed(gap) : 'Khớp'}</td></tr>; })}</tbody></table>
-      {data && !data.length && <Empty>Chưa có ca nào. Thu ngân mở ca từ nút menu ở trang bán hàng.</Empty>}</div>
+  return <><PageHead title="Chốt ca" />
+    <List name="l-shift" rows={data} error={error} onOpen={setOpen} columns={[
+      { key: 'who', title: 'Nhân viên', at: 'main', cell: (s) => <Person name={s.user_name} sub={`${s.number} · ${fmtDateTime(s.opened_at)}`} /> },
+      { key: 'state', title: 'Trạng thái', at: 'side', cell: (s) => s.closed_at ? <State tone="green">Đã chốt</State> : <State tone="blue">Đang mở</State> },
+      { key: 'got', title: 'Đã thu', num: true, cell: (s) => <Money value={s.collected - s.refunded} quiet /> },
+      { key: 'cash', title: 'Tiền mặt phải có', num: true, at: 'end', cell: (s) => <Money value={s.closed_at ? s.expected_cash : s.expected} /> },
+      { key: 'gap', title: 'Chênh lệch', num: true, at: 'sub', cell: (s) => { const gap = s.closed_at ? s.counted_cash - s.expected_cash : null; return gap === null ? '' : gap ? <Money value={signed(gap)} quiet tone={gap < 0 ? 'text-danger' : 'text-warn'} /> : <span className="muted">Khớp</span>; } },
+    ]} none={{ icon: 'money', title: 'Chưa có ca nào', note: 'Thu ngân mở ca từ nút menu ở trang bán tại quầy. Cuối ca đếm tiền rồi chốt, chênh lệch sẽ hiện ở đây.' }} />
     {open && <Modal title={`Ca ${open.number}`} onClose={() => setOpen(null)}><p className="muted">{open.user_name}, từ {fmtDateTime(open.opened_at)}{open.closed_at && ` đến ${fmtDateTime(open.closed_at)}`}</p><ShiftFigures s={open} config={config} />{open.note && <p>{open.note}</p>}</Modal>}</>;
 }

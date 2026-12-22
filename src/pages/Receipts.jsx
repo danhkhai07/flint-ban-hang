@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, fmtDateTime, moneyWords, useLocation, navigate, toLocalInput } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, More, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, MoneyInput, Link, Combo, dateRange } from '../ui.jsx';
+import { List, Lead, State, Money, byDay, clock } from '../list.jsx';
 import { CompanyHead } from '../print.jsx';
 
 const KIND = { collect: 'Phiếu thu', refund: 'Phiếu chi hoàn tiền' };
@@ -73,22 +74,23 @@ export default function Receipts({ config, toast }) {
   return <>
     <PageHead title="Thu tiền và công nợ">
       <button className="button primary" onClick={() => setAdding(true)}>Thu tiền khách</button></PageHead>
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số phiếu, khách, số đơn" values={f} onChange={setF} fields={[
+    <List name="l-receipt" rows={data?.rows.map((r) => ({ ...r, dim: r.cancelled }))} error={error} onOpen={(r) => setOpen(r.id)} count={data?.count} onMore={() => setLimit(limit + 200)}
+      group={byDay((list) => { const n = list.reduce((s, r) => r.cancelled ? s : s + (r.kind === 'refund' ? -r.amount : r.amount), 0); return (n < 0 ? '−' : '') + fmtMoney(Math.abs(n)); }, data?.count > data?.rows.length)}
+      search={{ q, onQ: setQ, placeholder: 'Tìm số phiếu, khách, số đơn', values: f, onChange: setF, fields: [
       { key: 'time', label: 'Thời gian', type: 'daterange' },
       { key: 'kind', label: 'Loại phiếu', type: 'segmented', options: [['collect', 'Phiếu thu'], ['refund', 'Hoàn tiền']] },
       { key: 'method', label: 'Hình thức', type: 'select', options: config.paymentMethods.map((m) => [m, m]) },
       { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
       { key: 'status', label: 'Trạng thái', type: 'segmented', options: [['ok', 'Đã ghi sổ'], ['cancelled', 'Đã hủy']] },
-    ]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-receipt">
-      <thead><tr><th>Phiếu</th><th>{config.labels.customer}</th><th>Trừ vào</th><th>Hình thức</th><th className="num">Số tiền</th></tr></thead>
-      <tbody>{data?.rows.map((r) => <tr key={r.id} className="clickable" onClick={() => setOpen(r.id)}>
-        <td><b>{r.number}</b>{r.kind === 'refund' && <Badge tone="amber">Hoàn tiền</Badge>}{r.cancelled && <Badge tone="red">Đã hủy</Badge>}<small>{fmtDateTime(r.occurred_at)}</small></td>
-        <td>{r.customer_name}{r.note && <small className="clip">{r.note}</small>}</td><td>{r.order_number ?? r.return_number ?? 'Công nợ chung'}</td><td>{r.method}</td>
-        <td className={'num ' + (r.cancelled ? 'muted' : r.kind === 'refund' ? 'text-danger' : '')}><b>{r.kind === 'refund' ? '−' : ''}{fmtMoney(r.amount)}</b></td></tr>)}</tbody>
-      {data?.count > 0 && <tfoot><tr><td colSpan={4}>{data.count} phiếu{data.refunded > 0 && <span className="muted"> · đã hoàn lại {fmtMoney(data.refunded)}</span>}</td><td className="num">{fmtMoney(data.collected)}</td></tr></tfoot>}</table>
-      {data && !data.count && <Empty>Không có phiếu nào phù hợp.</Empty>}<More shown={data?.rows.length} count={data?.count} onMore={() => setLimit(limit + 200)} /></div>
+    ] }}
+      columns={[
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={`${r.number} · ${clock(r.occurred_at)}`} tag={r.cancelled ? <State>Đã hủy</State> : r.kind === 'refund' && <State tone="amber">Hoàn tiền</State>} /> },
+        { key: 'for', title: 'Nội dung', at: 'sub', width: '32%', cell: (r) => <>{r.order_number ? `Đơn ${r.order_number}` : r.return_number ? `Trả hàng ${r.return_number}` : 'Trừ công nợ chung'}{r.note && <small className="one">{r.note}</small>}</> },
+        { key: 'method', title: 'Hình thức', at: 'side', cell: (r) => <span className="quiet">{r.method}</span> },
+        { key: 'amount', title: 'Số tiền', num: true, at: 'end', cell: (r) => <Money value={(r.kind === 'refund' ? '−' : '') + fmtMoney(r.amount)} tone={r.cancelled ? 'struck' : r.kind === 'refund' ? 'text-danger' : ''} /> },
+      ]}
+      foot={data && [`${data.count.toLocaleString('vi-VN')} phiếu`, data.refunded > 0 && ['Đã hoàn lại', fmtMoney(data.refunded)], ['Đã thu', fmtMoney(data.collected)]]}
+      none={{ icon: 'money', title: 'Chưa có phiếu thu nào', note: 'Tiền khách trả ở quầy hoặc trả nợ đều được ghi ở đây.' }} />
     {open && <ReceiptDetail id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/thu-tien'); }} />}
     {adding && <ReceiptForm config={config} onClose={() => setAdding(false)} onSaved={(r) => { setAdding(false); reload(); toast(`Đã lưu ${r.number}.`); }} />}
   </>;

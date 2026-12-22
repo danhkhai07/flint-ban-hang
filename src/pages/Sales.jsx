@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { api, can, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, FilterBar, Combo, Menu, Tabs, Photo, dateRange, ymd, More } from '../ui.jsx';
+import { api, can, useApi, fmtMoney, fmtQty, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, Combo, Menu, Photo, dateRange, ymd } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
+import { List, Lead, Goods, State, Money, byDay } from '../list.jsx';
 import { PrintDoc, PickSlip, Till, usePrint } from '../print.jsx';
 import { ShipmentForm } from './Shipments.jsx';
 import { ReceiptForm } from './Receipts.jsx';
@@ -159,18 +160,20 @@ export function SalesList({ kind, config, toast }) {
     <PageHead title={label}>
       {isOrder && can('reports') && <button className="button" onClick={() => downloadCsv('/api/orders.csv?' + params, 'don-hang.csv')}>Xuất Excel</button>}
       {can('sell') && <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link>}</PageHead>
-    <Tabs label="Trạng thái" value={stage} onChange={setStage} tabs={TABS[kind].map(([k, l]) => [k, l, data ? counts[k] ?? n[k] ?? 0 : undefined])} />
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số, khách, SĐT, ghi chú" values={f} onChange={setF} fields={fields} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table roomy t-doc">
-      <thead><tr><th>{label}</th><th>{config.labels.customer}</th><th>Trạng thái</th><th className="num">Tổng tiền</th>{isOrder ? <th className="num">Thanh toán</th> : <th className="num">Hiệu lực đến</th>}</tr></thead>
-      <tbody>{data?.rows.map((d) => { const net = d.net ?? d.total; const pct = net ? Math.min(100, Math.round(d.paid / net * 100)) : 100; return <tr key={d.id} className="clickable" onClick={() => setOpen(d.id)}>
-        <td><b>{d.number}</b><small>{fmtDate(d.occurred_at)}</small></td><td>{d.customer_name}{d.note && <small className="clip">{d.note}</small>}</td>
-        <td><Badge tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</Badge>{d.returned ? <Badge tone="amber">{d.returned === 'all' ? 'Đã trả hết' : 'Có trả hàng'}</Badge> : ['confirmed', 'partial'].includes(d.stage) && d.picking && <Badge>{PICKING[d.picking]}</Badge>}</td><td className="num"><b>{fmtMoney(d.total)}</b></td>
-        {isOrder ? <td className="num paid-cell">{!['draft', 'cancelled'].includes(d.stage) && <>{pct === 100 ? <span className="muted">Đã thu đủ</span> : <span className={d.late_days ? 'text-danger' : ''}>Còn {fmtMoney(d.remaining)}{d.late_days > 0 && <small className="text-danger">trễ {d.late_days} ngày</small>}</span>}</>}</td> : <td className="num">{fmtDay(d.valid_until)}</td>}</tr>; })}</tbody>
-      {data?.count > 0 && <tfoot><tr><td colSpan={3}>{data.count} {label.toLowerCase()}</td><td className="num">{fmtMoney(data.total)}</td><td className={isOrder ? '' : 'num'}>{isOrder && data.outstanding > 0 && `Khách còn nợ ${fmtMoney(data.outstanding)}`}</td></tr></tfoot>}</table>
-      {data && !data.count && <Empty>Không có {label.toLowerCase()} phù hợp.</Empty>}
-      <More shown={data?.rows.length} count={data?.count} onMore={() => setLimit(limit + 200)} /></div>
+    <List name={isOrder ? 'l-order' : 'l-quote'} rows={data?.rows} error={error} onOpen={(d) => setOpen(d.id)} count={data?.count} onMore={() => setLimit(limit + 200)}
+      tabs={{ label: 'Trạng thái', value: stage, onChange: setStage, tabs: TABS[kind].map(([k, l]) => [k, l, data ? counts[k] ?? n[k] ?? 0 : undefined]) }}
+      search={{ q, onQ: setQ, placeholder: 'Tìm số, khách, SĐT, ghi chú', values: f, onChange: setF, fields }}
+      group={byDay((list) => { const live = list.filter((d) => !['draft', 'cancelled', 'rejected'].includes(d.stage)); return live.length ? fmtMoney(live.reduce((s, d) => s + (d.net ?? d.total), 0)) : ''; }, data?.count > data?.rows.length)}
+      columns={[
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (d) => <Lead title={d.customer_name} sub={d.note ? `${d.number} · ${d.note}` : d.number} /> },
+        { key: 'goods', title: config.labels.item, at: 'sub', width: '30%', cell: (d) => <Goods goods={d.goods} count={d.line_count} /> },
+        { key: 'state', title: 'Trạng thái', at: 'side', cell: (d) => <><State tone={['cancelled', 'rejected'].includes(d.stage) ? 'gray' : TONES[d.stage]}>{STAGES[kind][d.stage]}</State>{d.returned ? <small>{d.returned === 'all' ? 'Khách trả lại hết' : 'Có trả hàng'}</small> : ['confirmed', 'partial'].includes(d.stage) && d.picking ? <small>{PICKING[d.picking]}</small> : null}</> },
+        isOrder ? { key: 'due', title: 'Còn phải thu', num: true, at: 'more', cell: (d) => ['draft', 'cancelled'].includes(d.stage) ? null : d.remaining > 0 ? <Money value={d.remaining} quiet tone={d.late_days > 0 ? 'text-danger' : ''} sub={d.late_days > 0 && `trễ ${d.late_days} ngày`} /> : <span className="muted">Đã thu đủ</span> }
+          : { key: 'until', title: 'Hiệu lực đến', num: true, at: 'more', cell: (d) => <span className={d.stage === 'sent' ? '' : 'muted'}>{fmtDay(d.valid_until)}</span> },
+        { key: 'total', title: 'Tổng tiền', num: true, at: 'end', cell: (d) => { const net = d.net ?? d.total; return <Money value={net} tone={['cancelled', 'rejected'].includes(d.stage) ? 'struck' : ''} sub={net !== d.total && `từ ${fmtMoney(d.total)}`} />; } },
+      ]}
+      foot={data && [`${data.count.toLocaleString('vi-VN')} ${label.toLowerCase()}`, isOrder && data.outstanding > 0 && ['Khách còn nợ', fmtMoney(data.outstanding)], ['Tổng', fmtMoney(data.total)]]}
+      none={{ icon: 'order', title: `Chưa có ${label.toLowerCase()} nào`, note: isOrder ? 'Đơn bán tại quầy và đơn tạo ở đây đều nằm trong trang này.' : 'Lập báo giá, gửi khách, rồi chuyển thành đơn khi khách đồng ý.', action: can('sell') && <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link> }} />
     {open && <SalesDetail key={open} kind={kind} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate(BASE[kind]); }} />}
   </>;
 }

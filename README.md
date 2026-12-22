@@ -66,3 +66,7 @@ Rồi thay `seed/demo.json`, hoặc tắt `demo.enabled` khi bàn giao thật.
 - Tiến độ giao, số đã thu và công nợ đều được tính lại từ chứng từ, không lưu sẵn, nên không bị lệch khi hủy phiếu.
 
 Chưa có: khách trả lại một phần hàng, hóa đơn điện tử, phân quyền theo nhân viên.
+
+## Giấy phép
+
+Bảo lưu mọi quyền. Chỉ được sử dụng khi có sự cho phép bằng văn bản của Flint Software, xem [LICENSE](LICENSE).

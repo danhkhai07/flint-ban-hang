@@ -2,7 +2,7 @@
   "brand": {
     "name": "Flint Bán hàng",
     "tagline": "Báo giá, đơn hàng, xuất kho, thu tiền và công nợ khách",
-    "accent": "#0b63ce",
+    "accent": "#d2480f",
     "logo": "/flint.svg"
   },
   "company": {
@@ -50,6 +50,8 @@
     { "id": "contractor", "label": "Thầu công trình", "discount": 3 },
     { "id": "dealer", "label": "Đại lý", "discount": 7 }
   ],
+  "walkInCustomer": "KH0007",
+  "categoryIcons": { "Điện": "bolt", "Nước": "drop", "Sơn": "paint", "Dụng cụ": "wrench", "Vật tư phụ": "box" },
   "salespeople": ["Minh Anh", "Quốc Bảo", "Thu Hà"],
   "channels": ["Cửa hàng", "Điện thoại", "Zalo", "Facebook"],
   "taxRates": [0, 5, 8, 10],

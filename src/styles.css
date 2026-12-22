@@ -268,7 +268,7 @@ td > .badge:first-child, dd > .badge:first-child { margin-left: 0; }
 .totals div { align-items: center; }
 td .badge + .badge { margin-left: 4px; }
 .grid-2 > .card { min-width: 0; }
-.print-company:not(.print-only) { display: flex; }
+
 .print-company {  justify-content: space-between; gap: 20px; font-size: .86rem; margin-bottom: 14px; }
 .print-company b { font-size: 1rem; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: 1fr 1fr; } }
@@ -284,7 +284,7 @@ td .badge + .badge { margin-left: 4px; }
   .modal, .modal.wide { width: 100%; max-height: none; box-shadow: none; display: block; }
   .modal-body, .table-wrap { overflow: visible; padding: 0; }
   .print-only { display: block; }
-  .print-company.print-only { display: flex; }
+
   .print-head { text-align: center; margin-bottom: 16px; }
   .table tr { break-inside: avoid; }
   .totals { margin-left: auto; width: 60%; }

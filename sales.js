@@ -223,12 +223,13 @@ export function createSales({ db, config, seed, demoEnabled }) {
     rows = rows.map((d) => decorate(d, b));
     const q = normalize(params.get('q')?.trim());
     if (q) rows = rows.filter((d) => normalize(`${d.number} ${d.customer_name} ${d.customer_code} ${d.customer_phone.replace(/\s/g, '')} ${d.customer_phone} ${d.note}`).includes(q));
-    const stage = params.get('stage');
-    if (stage) rows = rows.filter((d) => stage === 'open' ? ['confirmed', 'partial'].includes(d.stage) : d.stage === stage);
     const pay = params.get('payment');
     if (pay) rows = rows.filter((d) => pay === 'late' ? d.late_days > 0 : d.payment === pay);
+    const stages = rows.reduce((m, d) => { m[d.stage] = (m[d.stage] ?? 0) + 1; return m; }, { all: rows.length }); // counts for the tabs
+    const stage = params.get('stage');
+    if (stage) rows = rows.filter((d) => stage === 'open' ? ['confirmed', 'partial'].includes(d.stage) : d.stage === stage);
     const live = rows.filter((d) => !['cancelled', 'rejected', 'draft'].includes(d.stage));
-    return { count: rows.length, total: sum(live, (d) => d.total), outstanding: sum(live, (d) => d.outstanding ?? 0), rows: params.get('all') ? rows : rows.slice(0, 500) };
+    return { stages, count: rows.length, total: sum(live, (d) => d.total), outstanding: sum(live, (d) => d.outstanding ?? 0), rows: params.get('all') ? rows : rows.slice(0, 500) };
   }
 
   function reservedMap() {
@@ -242,7 +243,8 @@ export function createSales({ db, config, seed, demoEnabled }) {
   }
   function sellable(params) {
     const reserved = reservedMap(); const wh = params.get('warehouse') ?? '';
-    return kho.stock(params).map((r) => { const held = reserved.get(`${r.id}|${wh}`) ?? 0; return { ...r, reserved: held, available: roundQty(r.qty - held) }; });
+    const barcodes = new Map(all('SELECT id,barcode FROM items').map((i) => [i.id, i.barcode]));
+    return kho.stock(params).map((r) => { const held = reserved.get(`${r.id}|${wh}`) ?? 0; return { ...r, barcode: barcodes.get(r.id), reserved: held, available: roundQty(r.qty - held) }; });
   }
 
   const findDoc = (kind, id) => one('SELECT * FROM sales_docs WHERE id=? AND kind=?', id, kind) ?? (() => { throw missing(); })();

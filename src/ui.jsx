@@ -16,23 +16,46 @@ export function PageHead({ title, children, sub }) {
   </div>;
 }
 
-export function Modal({ title, onClose, children, wide, footer }) {
+export function Modal({ title, onClose, children, wide, footer, sheet, sub }) {
   const ref = useRef(null);
   useEffect(() => {
     const prev = document.activeElement;
     ref.current?.focus();
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const me = ref.current; const stack = () => [...document.querySelectorAll('.modal')];
+    const onKey = (e) => e.key === 'Escape' && stack().at(-1) === me && onClose(); // only the top dialog closes
     window.addEventListener('keydown', onKey);
     document.body.classList.add('modal-open');
-    return () => { window.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); prev?.focus?.(); };
+    return () => { window.removeEventListener('keydown', onKey); if (stack().filter((m) => m !== me).length === 0) document.body.classList.remove('modal-open'); prev?.focus?.(); };
   }, []);
-  return createPortal(<div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+  return createPortal(<div className={'overlay' + (sheet ? ' side-sheet' : '')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
     <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
-      <div className="modal-head"><h2>{title}</h2><button className="icon-btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+      <div className="modal-head"><div><h2>{title}</h2>{sub}</div><button className="icon-btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-foot">{footer}</div>}
     </div>
   </div>, document.body);
+}
+
+// Secondary actions: [{ label, onClick, danger }]
+export function Menu({ items, label = 'Thao tác khác' }) {
+  const [open, setOpen] = useState(false); const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close); return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const list = items.filter(Boolean);
+  return list.length > 0 && <div className="menu" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.nativeEvent.stopImmediatePropagation(); setOpen(false); } }}>
+    <button type="button" className="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+    {open && <div className="menu-list" role="menu">{list.map((i) => <button key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : ''} onClick={() => { setOpen(false); i.onClick(); }}>{i.label}</button>)}</div>}</div>;
+}
+
+export function Meter({ value, tone = '' }) {
+  return <span className={'meter ' + tone} role="img" aria-label={value + '%'}><span style={{ width: value + '%' }} /></span>;
+}
+
+export function Tabs({ tabs, value, onChange, label }) {
+  return <div className="tabs" role="tablist" aria-label={label}>{tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}</div>;
 }
 
 export function Badge({ tone = 'gray', children }) {

@@ -1,6 +1,6 @@
 # Flint Bán hàng — Module Preset
 
-Module bán hàng dùng lại được cho nhiều khách: **khách hàng, báo giá, đơn hàng, xuất kho, thu tiền và công nợ khách**. Mọi khác biệt giữa các khách nằm trong `banhang.config.json` và `seed/demo.json`.
+Module bán hàng dùng lại được cho nhiều khách: **bán tại quầy (POS), khách hàng, báo giá, đơn hàng, xuất kho, thu tiền và công nợ khách**. Mọi khác biệt giữa các khách nằm trong `banhang.config.json` và `seed/demo.json`.
 
 Demo: https://flint-ban-hang.pages.dev
 
@@ -43,6 +43,8 @@ Sửa `banhang.config.json`:
 | `brand`, `company` | Tên, màu, logo; thông tin công ty in trên báo giá, đơn, phiếu thu |
 | `labels` | Cách gọi hàng, kho, khách, đơn, phí giao hàng |
 | `customerGroups` | Nhóm khách và % chiết khấu tự điền khi lên đơn |
+| `walkInCustomer` | Mã khách lẻ dùng mặc định ở quầy (khách này không được ghi nợ tại quầy) |
+| `categoryIcons` | Biểu tượng của từng nhóm hàng trên trang bán tại quầy: bolt, drop, paint, wrench, box |
 | `salespeople`, `channels` | Nhân viên bán, kênh bán |
 | `taxRates`, `defaultTaxRate` | Thuế suất VAT được chọn |
 | `quoteValidDays`, `quoteTerms` | Hạn hiệu lực và điều khoản in trên báo giá |
@@ -55,6 +57,7 @@ Rồi thay `seed/demo.json`, hoặc tắt `demo.enabled` khi bàn giao thật.
 
 ## Quy tắc nghiệp vụ
 
+- **Bán tại quầy (`/pos`):** một lần thanh toán tạo đơn, phiếu xuất và phiếu thu cùng lúc. Quét mã vạch hoặc gõ mã rồi Enter; F3 tìm hàng, F9 thanh toán; giữ được nhiều hóa đơn đang mở; in hóa đơn khổ 80mm.
 - **Báo giá:** Nháp → Đã gửi → Đã thành đơn / Khách từ chối; quá ngày hiệu lực thì tự hiện Hết hạn.
 - **Đơn hàng:** Nháp → Đã xác nhận (giữ hàng, trừ vào số "bán được") → Xuất một phần → Đã giao đủ. Giao được nhiều đợt, từ kho khác nhau.
 - **Công nợ phát sinh khi giao hàng**, theo tỷ lệ giá trị phần đã giao (gồm giảm giá, VAT, phí). Hạn trả = ngày giao đợt đầu + số ngày được nợ.

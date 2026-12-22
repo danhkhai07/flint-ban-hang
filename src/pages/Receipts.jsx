@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, fmtDateTime, moneyWords, useLocation, navigate, toLocalInput } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, Tabs, dateRange } from '../ui.jsx';
+import { CompanyHead } from '../print.jsx';
 
 const KIND = { collect: 'Phiếu thu', refund: 'Phiếu chi hoàn tiền' };
 
-export function CompanyHead({ config }) {
-  const c = config.company;
-  return <div className="print-only print-company"><div><b>{c.name}</b><br />{c.address}<br />ĐT: {c.phone}{c.taxCode && <> · MST: {c.taxCode}</>}</div>{c.bank && <div>Tài khoản<br />{c.bank}</div>}</div>;
+export function MoneyTabs({ value }) {
+  return <Tabs label="Thu tiền và công nợ" value={value} onChange={(k) => navigate(k)} tabs={[['/cong-no', 'Công nợ khách'], ['/thu-tien', 'Phiếu thu']]} />;
 }
 
 // Collect from (or refund to) a customer; `order` fixes the money on one order.
@@ -47,7 +47,7 @@ function ReceiptDetail({ id, config, onClose, onChanged, toast }) {
   return <Modal title={r ? `${KIND[r.kind]} ${r.number}` : 'Đang tải…'} onClose={onClose}
     footer={r && <><button className="button" onClick={() => window.print()}>In phiếu</button>{!r.cancelled && <button className="button danger" onClick={cancel}>Hủy phiếu</button>}</>}>
     {error && <p className="form-error">{error}</p>}
-    {r && <div className="printable"><CompanyHead config={config} />
+    {r && <div className="printable"><div className="print-only"><CompanyHead config={config} /></div>
       <div className="print-only print-head"><h2>{KIND[r.kind].toUpperCase()}</h2><p>Số: {r.number} · Ngày {fmtDate(r.occurred_at)}</p></div>
       <dl className="facts">
         <div className="wide"><dt>{r.kind === 'collect' ? 'Người nộp tiền' : 'Người nhận tiền'}</dt><dd><Link to={'/khach-hang?open=' + r.customer_id}>{r.customer_name}</Link></dd></div>
@@ -74,8 +74,8 @@ export default function Receipts({ config, toast }) {
   const params = new URLSearchParams(Object.entries({ q, from, to, kind: f.kind, method: f.method, status: f.status, customer: f.customer }).filter(([, v]) => v));
   const { data, error, reload } = useApi('/api/receipts?' + params);
   return <>
-    <PageHead title="Thu tiền" sub={data ? `${data.count} phiếu · đã thu ${fmtMoney(data.collected)} ${config.currency.symbol}${data.refunded ? ` · hoàn lại ${fmtMoney(data.refunded)}` : ''}` : ''}>
-      <button className="button primary" onClick={() => setAdding(true)}>+ Thu tiền khách</button></PageHead>
+    <PageHead title="Thu tiền và công nợ">
+      <button className="button primary" onClick={() => setAdding(true)}>Thu tiền khách</button></PageHead><MoneyTabs value="/thu-tien" />
     <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số phiếu, khách, số đơn" values={f} onChange={setF} fields={[
       { key: 'time', label: 'Thời gian', type: 'daterange' },
       { key: 'kind', label: 'Loại phiếu', type: 'segmented', options: [['collect', 'Phiếu thu'], ['refund', 'Hoàn tiền']] },
@@ -84,12 +84,13 @@ export default function Receipts({ config, toast }) {
       { key: 'status', label: 'Trạng thái', type: 'segmented', options: [['ok', 'Đã ghi sổ'], ['cancelled', 'Đã hủy']] },
     ]} />
     {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table">
-      <thead><tr><th>Số phiếu</th><th>Thời gian</th><th>{config.labels.customer}</th><th>{config.labels.order}</th><th>Hình thức</th><th className="num">Số tiền</th></tr></thead>
+    <div className="table-wrap card flush"><table className="table roomy t-receipt">
+      <thead><tr><th>Phiếu</th><th>{config.labels.customer}</th><th>Trừ vào</th><th>Hình thức</th><th className="num">Số tiền</th></tr></thead>
       <tbody>{data?.rows.map((r) => <tr key={r.id} className="clickable" onClick={() => setOpen(r.id)}>
-        <td><b>{r.number}</b>{r.kind === 'refund' && <Badge tone="amber">Hoàn tiền</Badge>}{r.cancelled && <Badge tone="red">Đã hủy</Badge>}{r.note && <div className="muted small clip">{r.note}</div>}</td>
-        <td>{fmtDateTime(r.occurred_at)}</td><td>{r.customer_name}</td><td>{r.order_number ?? <span className="muted">Công nợ chung</span>}</td><td>{r.method}</td>
-        <td className={'num ' + (r.cancelled ? 'muted' : r.kind === 'refund' ? 'text-danger' : 'text-green')}>{r.kind === 'refund' ? '−' : ''}{fmtMoney(r.amount)}</td></tr>)}</tbody></table>
+        <td><b>{r.number}</b>{r.kind === 'refund' && <Badge tone="amber">Hoàn tiền</Badge>}{r.cancelled && <Badge tone="red">Đã hủy</Badge>}<small>{fmtDateTime(r.occurred_at)}</small></td>
+        <td>{r.customer_name}{r.note && <small className="clip">{r.note}</small>}</td><td>{r.order_number ?? 'Công nợ chung'}</td><td>{r.method}</td>
+        <td className={'num ' + (r.cancelled ? 'muted' : r.kind === 'refund' ? 'text-danger' : '')}><b>{r.kind === 'refund' ? '−' : ''}{fmtMoney(r.amount)}</b></td></tr>)}</tbody>
+      {data?.count > 0 && <tfoot><tr><td colSpan={4}>{data.count} phiếu{data.refunded > 0 && <span className="muted"> · đã hoàn lại {fmtMoney(data.refunded)}</span>}</td><td className="num">{fmtMoney(data.collected)}</td></tr></tfoot>}</table>
       {data && !data.count && <Empty>Không có phiếu nào phù hợp.</Empty>}</div>
     {open && <ReceiptDetail id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/thu-tien'); }} />}
     {adding && <ReceiptForm config={config} onClose={() => setAdding(false)} onSaved={(r) => { setAdding(false); reload(); toast(`Đã lưu ${r.number}.`); }} />}

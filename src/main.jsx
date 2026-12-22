@@ -4,8 +4,11 @@ import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import './styles.css';
-import { api, useLocation, setFormats, DOC_TYPES } from './lib.js';
-import { Link, useToast } from './ui.jsx';
+import './sales.css';
+import { api, useLocation, navigate, setFormats, DOC_TYPES } from './lib.js';
+import { Link, Tabs, useToast } from './ui.jsx';
+import { Icon } from './icons.jsx';
+import Pos from './pages/Pos.jsx';
 import Overview from './pages/Overview.jsx';
 import { SalesList, SalesForm } from './pages/Sales.jsx';
 import Receipts from './pages/Receipts.jsx';
@@ -17,15 +20,16 @@ import { DocumentList, DocumentForm } from './kho/Documents.jsx';
 import Suppliers from './kho/Suppliers.jsx';
 import Warehouses from './kho/Warehouses.jsx';
 
-const nav = (config) => [
-  { group: '', links: [['/', 'Tổng quan']] },
-  { group: 'Bán hàng', links: [['/don-hang', config.labels.order], ['/bao-gia', config.labels.quote], ['/thu-tien', 'Thu tiền'], ['/khach-hang', config.labels.customer], ['/cong-no', 'Công nợ khách']] },
-  // warehousePages: false keeps only what a sales desk needs; Kho's own pages stay in the Flint Kho app.
-  { group: config.labels.warehouse, links: [['/ton-kho', 'Tồn kho'], ['/hang-hoa', 'Danh mục ' + config.labels.item.toLowerCase()],
-    ...Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => [t.path, t.short]),
-    ...(config.warehousePages ? [['/nha-cung-cap', config.labels.supplier], ['/kho', 'Danh sách ' + config.labels.warehouse.toLowerCase()]] : [])] },
-  { group: 'Thiết lập', links: [['/cau-hinh', 'Cấu hình']] },
-];
+// [path, label, icon, other paths that belong to it]
+const nav = (config) => {
+  const docs = Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => t.path);
+  return [
+    { group: '', links: [['/', 'Tổng quan', 'home'], ['/don-hang', config.labels.order, 'order'], ['/bao-gia', config.labels.quote, 'quote'], ['/khach-hang', config.labels.customer, 'users'], ['/cong-no', 'Thu tiền, công nợ', 'money', ['/thu-tien']]] },
+    { group: config.labels.warehouse, links: [['/ton-kho', 'Tồn kho', 'box'], ['/hang-hoa', config.labels.item, 'list'], [docs[0], 'Phiếu kho', 'doc', docs],
+      ...(config.warehousePages ? [['/nha-cung-cap', config.labels.supplier, 'truck']] : [])] },
+    { group: '', links: [['/cau-hinh', 'Cấu hình', 'gear', ['/kho']]] },
+  ];
+};
 
 function route(path, props) {
   if (path === '/') return <Overview {...props} />;
@@ -79,24 +83,25 @@ function App() {
   if (error) return <p className="empty">{error}</p>;
   if (!config) return null;
   if (config.auth.enabled && !config.auth.signedIn) return <Login config={config} onDone={load} />;
-  const active = (to) => to === '/' ? path === '/' : path === to || path.startsWith(to + '/');
+  if (path === '/pos') return <><Pos config={config} toast={toast} />{toastEl}</>;
+  const within = (to) => to === '/' ? path === '/' : path === to || path.startsWith(to + '/');
+  const docTabs = Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => [t.path, t.short]);
   return <div className="app">
-    <header className="topbar">
-      <button className="icon-btn menu-btn" aria-label="Mở menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰</button>
-      <Link to="/" className="brand"><img src={config.brand.logo} alt="" height="28" /><span>{config.brand.name}</span></Link>
-      <div className="quick">
-        <Link className="button primary compact" to="/don-hang/moi">+ Tạo đơn</Link>
-        <Link className="button compact on-dark" to="/bao-gia/moi">+ Báo giá</Link>
-      </div>
-    </header>
+    <header className="topbar"><button className="icon-btn" aria-label="Mở menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="list" /></button><b>{config.brand.name}</b>
+      <Link to="/pos" className="button primary compact"><Icon name="pos" size={18} />Bán tại quầy</Link></header>
     <nav className={'sidebar' + (menu ? ' open' : '')} aria-label="Điều hướng">
-      {nav(config).map((g) => <div key={g.group} className="nav-group">{g.group && <p>{g.group}</p>}
-        {g.links.map(([to, label]) => <Link key={to} to={to} className={active(to) ? 'active' : ''} aria-current={active(to) ? 'page' : undefined}>{label}</Link>)}
+      <Link to="/" className="brand"><img src={config.brand.logo} alt="" /><span>{config.brand.name.replace(/^Flint /, '')}</span></Link>
+      <Link to="/pos" className="pos-link"><Icon name="pos" />Bán tại quầy</Link>
+      {nav(config).map((g, i) => <div key={i} className="nav-group">{g.group && <p>{g.group}</p>}
+        {g.links.map(([to, label, icon, also = []]) => { const on = within(to) || also.some(within); return <Link key={to} to={to} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}><Icon name={icon} />{label}</Link>; })}
       </div>)}
-      {config.demo.enabled && <p className="demo-note">Bản demo, dữ liệu mẫu có thể nạp lại trong Cấu hình.</p>}
+      {config.demo.enabled && <p className="demo-note">Bản demo. Nạp lại dữ liệu mẫu trong Cấu hình.</p>}
     </nav>
     {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-    <main className="content">{route(path, { config, toast })}</main>
+    <main className="content">
+      {docTabs.length > 1 && docTabs.some(([to]) => path === to) && <Tabs label="Loại phiếu kho" value={path} onChange={navigate} tabs={docTabs} />}
+      {config.warehousePages && ['/cau-hinh', '/kho'].includes(path) && <Tabs label="Cấu hình" value={path} onChange={navigate} tabs={[['/cau-hinh', 'Cấu hình module'], ['/kho', 'Danh sách ' + config.labels.warehouse.toLowerCase()]]} />}
+      {route(path, { config, toast })}</main>
     {toastEl}
   </div>;
 }

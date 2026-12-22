@@ -7,7 +7,7 @@ import { CustomerForm } from './Customers.jsx';
 import { blank, billName, totals, fromOrder, store, DEFAULTS, MAX_BILLS } from '../pos/bill.js';
 import { GoodsSearch, QuickPick } from '../pos/Goods.jsx';
 import Lines from '../pos/Lines.jsx';
-import { Pay, Done } from '../pos/Pay.jsx';
+import { Pay, payState, Done } from '../pos/Pay.jsx';
 import ReturnPane from '../pos/Return.jsx';
 import { Burger, Recent, Options, Shortcuts } from '../pos/Burger.jsx';
 
@@ -17,35 +17,24 @@ function useNarrow() {
   return on;
 }
 
-function AddTab({ onNew, onReturn, full }) {
-  const [open, setOpen] = useState(false); const ref = useRef(null);
-  useEffect(() => { if (!open) return undefined; const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); }; document.addEventListener('mousedown', close); return () => document.removeEventListener('mousedown', close); }, [open]);
-  const run = (fn) => () => { setOpen(false); fn(); };
-  return <div className="add-tab" ref={ref} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}><button className="icon-btn" aria-label="Mở thêm" aria-haspopup="menu" aria-expanded={open} disabled={full} title={full ? `Tối đa ${MAX_BILLS} phiếu cùng lúc` : ''} onClick={() => setOpen(!open)}><Icon name="plus" size={18} /></button>
-    {open && <div className="burger-menu" role="menu"><div><button role="menuitem" onClick={run(() => onNew('sale'))}><Icon name="order" /><span>Hóa đơn bán hàng</span><small>F6</small></button>
-      <button role="menuitem" onClick={run(() => onNew('order'))}><Icon name="clock" /><span>Đơn đặt hàng</span></button><button role="menuitem" onClick={run(onReturn)}><Icon name="undo" /><span>Khách trả hàng</span></button></div></div>}</div>;
-}
-
-function ShipForm({ ship, onChange, config, due }) {
-  const set = (k, v) => onChange({ ...ship, [k]: v });
-  return <div className="side-form" aria-label="Thông tin giao hàng">
-    <div className="pair"><label><span className="side-label">Người nhận</span><input value={ship.recipient} maxLength={120} onChange={(e) => set('recipient', e.target.value)} /></label>
-      <label><span className="side-label">Điện thoại</span><input value={ship.phone} inputMode="tel" maxLength={60} onChange={(e) => set('phone', e.target.value)} /></label></div>
-    <label><span className="side-label">Địa chỉ giao</span><textarea rows={2} value={ship.address} maxLength={300} onChange={(e) => set('address', e.target.value)} /></label>
-    <div className="pair"><label><span className="side-label">Đơn vị giao</span><select value={ship.carrier} onChange={(e) => set('carrier', e.target.value)}><option value="">Chưa chọn</option>{(config.carriers ?? []).map((c) => <option key={c}>{c}</option>)}</select></label>
-      <label><span className="side-label">Mã vận đơn</span><input value={ship.tracking} maxLength={60} onChange={(e) => set('tracking', e.target.value)} /></label></div>
-    <div className="pair"><label><span className="side-label">Số kiện</span><input type="number" min="1" value={ship.packages} onChange={(e) => set('packages', e.target.value)} /></label>
-      <label><span className="side-label">Phí trả đơn vị giao</span><MoneyInput placeholder="0" value={ship.cost} onChange={(v) => set('cost', v)} /></label></div>
-    <label><span className="side-label">Ghi chú giao hàng</span><input value={ship.note} maxLength={300} onChange={(e) => set('note', e.target.value)} /></label>
-    <label className="check"><input type="checkbox" checked={ship.cod} onChange={(e) => set('cod', e.target.checked)} />Thu hộ tiền khi giao (COD){ship.cod && due > 0 && <b> {fmtMoney(due)}</b>}</label>
-  </div>;
+function ShipForm({ ship, onChange, config, due, onClose }) {
+  const set = (k, v) => onChange({ ...ship, [k]: v }); const [more, setMore] = useState(Boolean(ship.tracking || ship.cost || ship.note));
+  return <section className="panel-box" aria-label="Thông tin giao hàng"><header><b>Giao hàng</b><button type="button" className="icon-btn" aria-label="Bỏ giao hàng" onClick={onClose}><Icon name="close" size={16} /></button></header>
+    <div className="pair"><input value={ship.recipient} placeholder="Người nhận" aria-label="Người nhận" maxLength={120} onChange={(e) => set('recipient', e.target.value)} />
+      <input value={ship.phone} placeholder="Điện thoại" aria-label="Điện thoại" inputMode="tel" maxLength={60} onChange={(e) => set('phone', e.target.value)} /></div>
+    <input value={ship.address} placeholder="Địa chỉ giao" aria-label="Địa chỉ giao" maxLength={300} onChange={(e) => set('address', e.target.value)} />
+    <div className="pair"><select aria-label="Đơn vị giao" value={ship.carrier} onChange={(e) => set('carrier', e.target.value)}><option value="">Đơn vị giao</option>{(config.carriers ?? []).map((c) => <option key={c}>{c}</option>)}</select>
+      <label className="check"><input type="checkbox" checked={ship.cod} onChange={(e) => set('cod', e.target.checked)} />Thu hộ</label></div>
+    {more ? <><div className="pair"><input value={ship.tracking} placeholder="Mã vận đơn" aria-label="Mã vận đơn" maxLength={60} onChange={(e) => set('tracking', e.target.value)} /><MoneyInput placeholder="Phí trả đơn vị giao" aria-label="Phí trả đơn vị giao" value={ship.cost} onChange={(v) => set('cost', v)} /></div>
+      <input value={ship.note} placeholder="Ghi chú giao hàng" aria-label="Ghi chú giao hàng" maxLength={300} onChange={(e) => set('note', e.target.value)} /></> : <button type="button" className="quiet" onClick={() => setMore(true)}>Mã vận đơn, phí, ghi chú</button>}
+  </section>;
 }
 
 export default function Pos({ config, toast }) {
   const disk = useMemo(() => store(config), []); const saved = useMemo(disk.load, []);
   const [bills, setBills] = useState(saved.bills?.length ? saved.bills : [blank([])]); const [current, setCurrent] = useState(saved.current ?? '');
   const [wh, setWh] = useState(saved.wh ?? ''); const [cashier, setCashier] = useState(saved.staff ?? ''); const [settings, setSettings] = useState({ ...DEFAULTS, ...saved.settings });
-  const [step, setStep] = useState('cart'); const [done, setDone] = useState(null); const [dialog, setDialog] = useState(''); const [cartOpen, setCartOpen] = useState(false);
+  const [step, setStep] = useState('cart'); const [done, setDone] = useState(null); const [dialog, setDialog] = useState(''); const [cartOpen, setCartOpen] = useState(false); const [busy, setBusy] = useState(false); const [fail, setFail] = useState('');
   const [slip, print] = usePrint(); const search = useRef(null); const returnNow = useRef(null); const narrow = useNarrow();
   const { data: warehouses } = useApi('/api/warehouses'); const { data: customers, reload: reloadCustomers } = useApi('/api/customers'); const { data: books } = useApi('/api/price-books');
   const bill = bills.find((b) => b.key === current) ?? bills[0];
@@ -60,11 +49,12 @@ export default function Pos({ config, toast }) {
   const picked = new Map(lines.map((l) => [l.item_id, Number(l.qty) || 0]));
   const walkIn = customers?.find((c) => c.code === config.walkInCustomer); const customer = customers?.find((c) => c.id === bill.customer_id);
   const autoBook = bookFor(books, customer); const book = bill.book === 'auto' ? autoBook : books?.find((b) => b.id === bill.book);
-  const isReturn = bill.type === 'return'; const isOrder = bill.type === 'order'; const mode = isReturn ? 'return' : bill.ship ? 'delivery' : settings.mode;
+  const isReturn = bill.type === 'return'; const isOrder = bill.type === 'order';
   const sum = totals(bill, lines, config); const checkStock = !isOrder && !config.allowNegativeStock;
   const short = checkStock && lines.some((l) => l.item && Number(l.qty) > l.item.qty);
   const noAddress = bill.ship && !(bill.ship.recipient.trim() && bill.ship.phone.trim() && bill.ship.address.trim());
   const ready = lines.length > 0 && !short && !noAddress && lines.every((l) => Number(l.qty) > 0) && Boolean(customer ?? walkIn);
+  const isWalkIn = !customer || customer.id === walkIn?.id; const kind = isOrder ? 'order' : bill.ship?.cod ? 'cod' : 'sale'; const pay = payState(bill, sum.due, kind, customer, isWalkIn, config);
   const patch = (fn) => setBills((all) => all.map((b) => b.key === bill.key ? { ...b, ...fn(b) } : b));
   const setLine = (id, change) => patch((b) => ({ lines: b.lines.map((l) => l.item_id === id ? { ...l, ...change } : l) }));
   const remove = (id) => patch((b) => ({ lines: b.lines.filter((l) => l.item_id !== id) }));
@@ -82,11 +72,12 @@ export default function Pos({ config, toast }) {
     patch((b) => ({ customer_id: id, lines: reprice(b.lines, b.book === 'auto' ? bookFor(books, c) : book, c), ...(b.ship && { ship: shipTo(c, b.ship) }) }));
   }
   const setBook = (id) => patch((b) => ({ book: id, lines: reprice(b.lines, id === 'auto' ? autoBook : books.find((x) => x.id === id), customer) }));
-  function setMode(m) {
-    if (m === 'delivery') patch((b) => ({ type: 'sale', ship: b.ship ?? shipTo(customer) })); else { patch(() => ({ ship: null, fee: bill.order ? bill.fee : 0 })); setSettings({ ...settings, mode: m }); }
-  }
+  // the less used parts of a sale stay out of sight until they are asked for
+  const shown = (k) => bill.open?.includes(k); const show = (k) => patch((b) => ({ open: [...(b.open ?? []), k] }));
+  const deliver = () => patch((b) => ({ type: 'sale', ship: shipTo(customer), given: null, open: [...(b.open ?? []), 'fee'] }));
+  const preorder = (on) => patch((b) => ({ type: on ? 'order' : 'sale', n: blank(bills, on ? 'order' : 'sale').n, ship: null, given: null, method: '' }));
 
-  const open = (key) => { setCurrent(key); setStep('cart'); setDone(null); };
+  const open = (key) => { setCurrent(key); setStep('cart'); setDone(null); setFail(''); };
   function addBill(type, more) {
     if (bills.length >= MAX_BILLS) { toast(`Tối đa ${MAX_BILLS} phiếu cùng lúc, đóng bớt trước đã.`, 'error'); return; }
     const spare = bills.length === 1 && bills[0].type === 'sale' && !bills[0].lines.length && !bills[0].customer_id && more; // an untouched tab gives way
@@ -109,8 +100,12 @@ export default function Pos({ config, toast }) {
     api('/api/orders/' + id).then(kind === 'order' ? openOrder : openReturn).catch((e) => toast(e.message, 'error'));
   }, []);
 
-  const clearBill = () => patch(() => ({ lines: [], back: {}, discount: 0, customer_id: '', note: '', ship: null, order: isReturn ? bill.order : null })); // a reload must not offer the same bill again
-  async function pay(payment, cash) {
+  const clearBill = () => patch(() => ({ lines: [], back: {}, discount: 0, customer_id: '', note: '', ship: null, given: null, method: '', open: [], order: isReturn ? bill.order : null })); // a reload must not offer the same bill again
+  async function submit() {
+    if (!ready || pay.blocked || busy) return; setBusy(true); setFail('');
+    try { await finish({ method: pay.method, amount: pay.amount }, { given: pay.cash && !pay.debt ? pay.given : 0, change: pay.change }); } catch (e) { setFail(e.message); setCartOpen(true); } finally { setBusy(false); }
+  }
+  async function finish(payment, cash) {
     const who = customer ?? walkIn; const at = new Date().toISOString(); const o = bill.order;
     const doc = await api('/api/orders' + (o ? '/' + o.id : ''), o ? 'PUT' : 'POST', { action: isOrder ? 'confirm' : 'deliver', customer_id: who.id, warehouse_id: warehouse.id, salesperson: staff, book_id: book?.id ?? '', note: bill.note,
       channel: o ? o.channel : config.channels[0] ?? '', address: bill.ship?.address ?? o?.address ?? who.address, ...(o && { occurred_at: o.occurred_at, term_days: o.term_days }), delivered_at: at, expected_at: bill.expected_at,
@@ -132,65 +127,70 @@ export default function Pos({ config, toast }) {
     lines: lines.map((l) => ({ ...l, code: l.item?.code, name: l.item?.name ?? '', unit: l.item?.unit, amount: lineAmount(l) })) });
 
   const keys = useRef(); keys.current = { F3: () => { search.current?.focus(); search.current?.click(); search.current?.select(); }, F4: () => { setCartOpen(true); const focus = () => document.getElementById('pos-customer')?.focus(); focus(); if (document.activeElement?.id !== 'pos-customer') setTimeout(focus, 30); }, F6: () => addBill('sale'),
-    F9: () => { if (step !== 'cart') return; setCartOpen(true); if (isReturn) returnNow.current?.(); else if (ready) setStep('pay'); } };
+    F9: () => { if (step !== 'cart' || (narrow && !cartOpen)) { if (step === 'cart') setCartOpen(true); return; } if (isReturn) returnNow.current?.(); else submit(); }, F8: () => { setCartOpen(true); setTimeout(() => document.getElementById('pos-given')?.focus()); } };
   useEffect(() => {
     const on = (e) => { if (keys.current[e.key] && !document.body.classList.contains('modal-open')) { e.preventDefault(); keys.current[e.key](); } };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   }, []);
 
-  const quick = <QuickPick items={stock} picked={picked} canPick={canPick} priceOf={priceOf} onAdd={add} showStock={settings.stock} config={config} />;
+  const hasLines = lines.length > 0; const extra = (k, label, onClick = () => show(k)) => <button key={k} type="button" className="quiet" onClick={onClick}>{label}</button>;
+  const chipName = (b) => { const c = customers?.find((x) => x.id === b.customer_id); return b.order || !c || c.id === walkIn?.id ? billName(b) : c.name; };
+  const chosenWh = active.length > 1 && <label className="burger-row"><Icon name="box" /><span>{config.labels.warehouse}</span><select aria-label={config.labels.warehouse} value={warehouse?.id} onChange={(e) => bill.order ? patch(() => ({ wh: e.target.value })) : setWh(e.target.value)}>{active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
+  const chosenStaff = <label className="burger-row"><Icon name="person" /><span>Nhân viên</span><select aria-label="Nhân viên bán" value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Chưa chọn</option>{config.salespeople.map((x) => <option key={x}>{x}</option>)}</select></label>;
   const closeSide = <button className="icon-btn only-small" aria-label="Đóng giỏ hàng" onClick={() => setCartOpen(false)}><Icon name="close" /></button>;
-  const staffSelect = <select aria-label="Nhân viên bán" value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Nhân viên</option>{config.salespeople.map((s) => <option key={s}>{s}</option>)}</select>;
-  const payKind = isOrder ? 'order' : bill.ship?.cod ? 'cod' : 'sale'; const hasLines = lines.length > 0;
 
-  return <div className={'pos mode-' + mode + (cartOpen ? ' cart-open' : '')}>
+  return <div className={'pos' + (cartOpen ? ' cart-open' : '')}>
+    <GoodsSearch inputRef={search} items={stock} picked={picked} canPick={canPick} priceOf={priceOf} onAdd={add} multi={settings.multiPick} off={isReturn} config={config} toast={toast} />
     <header className="pos-top">
-      <GoodsSearch inputRef={search} items={stock} picked={picked} canPick={canPick} priceOf={priceOf} onAdd={add} multi={settings.multiPick} off={isReturn} config={config} toast={toast} />
-      <div className="bill-tabs"><div role="tablist" aria-label="Phiếu đang mở">{bills.map((b) => <span key={b.key} className={'bill-tab ' + b.type + (b.key === bill.key ? ' on' : '')}><button role="tab" aria-selected={b.key === bill.key} onClick={() => open(b.key)}>{billName(b)}{b.lines.length > 0 && <i>{b.lines.length}</i>}</button>
-        {(bills.length > 1 || b.lines.length > 0 || b.order) && <button aria-label={`Đóng ${billName(b)}`} onClick={() => askClose(b)}><Icon name="close" size={14} /></button>}</span>)}</div>
-        <AddTab full={bills.length >= MAX_BILLS} onNew={(type) => addBill(type)} onReturn={() => setDialog('pick-return')} /></div>
-      {active.length > 1 && <select className="pos-wh" aria-label={config.labels.warehouse} value={warehouse?.id} onChange={(e) => bill.order ? patch(() => ({ wh: e.target.value })) : setWh(e.target.value)}>{active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}
+      <div className="bill-tabs" role="tablist" aria-label="Phiếu đang mở">{bills.map((b) => <span key={b.key} className={'bill-tab ' + b.type + (b.key === bill.key ? ' on' : '')}><button role="tab" aria-selected={b.key === bill.key} onClick={() => open(b.key)}>{chipName(b)}</button>
+        {(bills.length > 1 || b.order) && <button aria-label={`Đóng ${chipName(b)}`} onClick={() => askClose(b)}><Icon name="close" size={13} /></button>}</span>)}</div>
+      <button className="icon-btn" aria-label="Mở phiếu mới" title="Mở phiếu mới (F6)" disabled={bills.length >= MAX_BILLS} onClick={() => addBill('sale')}><Icon name="plus" size={18} /></button>
       <Burger groups={[
-        [['order', 'Hóa đơn gần đây', () => setDialog('invoice')], ['clock', 'Đơn đặt hàng chờ giao', () => setDialog('order')], ['truck', 'Vận đơn gần đây', () => setDialog('shipment')], ['undo', 'Khách trả hàng', () => setDialog('pick-return')]],
-        [['print', 'In phiếu tạm tính', () => print(<Till draft doc={draftDoc()} config={config} />), '', !hasLines], ['box', 'In phiếu nhặt hàng', () => print(<PickSlip doc={draftDoc()} config={config} />), '', !hasLines]],
-        [['sliders', 'Tùy chọn hiển thị', () => setDialog('options')], ['keyboard', 'Phím tắt', () => setDialog('keys')]],
-        [['home', 'Về quản lý', () => navigate('/')]]]} />
+        [chosenWh, chosenStaff],
+        [['order', 'Chứng từ gần đây', () => setDialog('invoice')], ['undo', 'Khách trả hàng', () => setDialog('pick-return')], ['print', 'In phiếu tạm tính', () => print(<Till draft doc={draftDoc()} config={config} />), '', !hasLines], ['box', 'In phiếu nhặt hàng', () => print(<PickSlip doc={draftDoc()} config={config} />), '', !hasLines]],
+        [['sliders', 'Tùy chọn', () => setDialog('options')], ['keyboard', 'Phím tắt', () => setDialog('keys')], ['home', 'Về quản lý', () => navigate('/')]]]} />
     </header>
 
-    {isReturn && step === 'cart' ? <ReturnPane key={bill.key} bill={bill} patch={patch} config={config} warehouse={warehouse} staff={staff} payRef={returnNow} onDone={returned} aside={<div className="side-top"><b>Hoàn tiền</b>{staffSelect}{closeSide}</div>} />
-      : <><section className="pos-main" aria-label="Giỏ hàng">
+    {isReturn && step === 'cart' ? <ReturnPane key={bill.key} bill={bill} patch={patch} config={config} warehouse={warehouse} staff={staff} payRef={returnNow} onDone={returned} aside={<header className="panel-head"><h2>Hoàn tiền</h2>{closeSide}</header>} />
+      : <><section className="pos-main" aria-label="Hàng khách mua">
         {error && <p className="form-error">{error}</p>}
-        <div className="pos-lines">{!isReturn && <Lines lines={lines} config={config} settings={settings} onSet={setLine} onRemove={remove} checkStock={checkStock} />}{narrow && step === 'cart' && quick}</div>
-        {!isReturn && <footer className="pos-foot"><label className="order-note"><Icon name="note" /><input value={bill.note} maxLength={1000} placeholder="Ghi chú đơn hàng" aria-label="Ghi chú đơn hàng" onChange={(e) => patch(() => ({ note: e.target.value }))} /></label>
-          <div className="choice" role="group" aria-label="Kiểu bán">{[['quick', 'Bán nhanh', 'bolt'], ['normal', 'Bán thường', 'cart'], ['delivery', 'Bán giao hàng', 'truck']].map(([k, l, icon]) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}><Icon name={icon} size={17} />{l}</button>)}</div></footer>}
+        <div className="bill-sheet">{!isReturn && <Lines lines={lines} config={config} settings={settings} onSet={setLine} onRemove={remove} checkStock={checkStock} />}</div>
+        {settings.cards && !isReturn && <QuickPick items={stock} picked={picked} canPick={canPick} priceOf={priceOf} onAdd={add} showStock={settings.stock} config={config} />}
       </section>
       <aside className="pos-cart" aria-label="Thanh toán">
-        {step === 'pay' ? <Pay config={config} kind={payKind} due={sum.due} customer={customer} walkIn={!customer || customer.id === walkIn?.id} autoPrint={settings.autoPrint} onAutoPrint={(v) => setSettings({ ...settings, autoPrint: v })} onClose={() => setStep('cart')} onPay={pay} />
-          : step === 'done' && done ? <Done {...done} onNext={next} /> : <>
-          <div className="side-top">{bill.order ? <b>Đơn {bill.order.number}</b> : <div className="choice" role="group" aria-label="Loại phiếu">{[['sale', 'Hóa đơn'], ['order', 'Đặt hàng']].map(([k, l]) => <button key={k} aria-pressed={bill.type === k} onClick={() => patch((b) => ({ type: k, n: b.type === k ? b.n : blank(bills, k).n, ship: k === 'order' ? null : b.ship }))}>{l}</button>)}</div>}{staffSelect}{closeSide}</div>
-          {bill.ship ? <ShipForm ship={bill.ship} config={config} due={sum.due} onChange={(ship) => patch(() => ({ ship }))} /> : mode === 'normal' && !narrow ? quick : <div className="side-fill" />}
-          <div className="cart-customer"><Icon name="person" /><Combo id="pos-customer" label={config.labels.customer} value={bill.customer_id} placeholder={walkIn ? `${walkIn.name} (F4)` : 'Chọn khách (F4)'} onPick={setCustomer}
-            options={[...(walkIn ? [{ id: '', label: walkIn.name, sub: '' }] : []), ...(customers ?? []).filter((c) => c.active && c.id !== walkIn?.id).map((c) => ({ id: c.id, label: c.name, sub: c.phone }))]} />
-            <button className="icon-btn" aria-label="Thêm khách hàng" onClick={() => setDialog('customer')}><Icon name="plus" size={18} /></button></div>
-          {(books?.length > 0 || customer?.receivable > 0) && <div className="cart-extra">{books?.length > 0 && <label><Icon name="tag" size={16} /><select aria-label="Bảng giá" value={bill.book} onChange={(e) => setBook(e.target.value)}>
-              <option value="auto">{autoBook ? autoBook.name : 'Giá bán chung'}</option>{autoBook && <option value="none">Giá bán chung</option>}{books.filter((b) => b.running && b.id !== autoBook?.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-            {customer?.receivable > 0 && <span className={customer.overdue ? 'text-danger' : ''}>Đang nợ {fmtMoney(customer.receivable)}</span>}</div>}
-          <footer className="cart-foot">
-            <div><span>Tiền hàng <span className="muted">({fmtQty(sum.count)})</span></span><span>{fmtMoney(sum.subtotal)}</span></div>
-            <div><label htmlFor="pos-discount">Giảm giá</label><span className="with-unit"><MoneyInput id="pos-discount" placeholder="0" value={bill.discount} onChange={(v) => patch((b) => ({ discount: b.unit === '%' ? Math.min(100, v) : v }))} />
-              <button type="button" aria-label={`Đổi sang giảm theo ${bill.unit === '%' ? 'số tiền' : 'phần trăm'}`} onClick={() => patch((b) => ({ unit: b.unit === '%' ? 'đ' : '%', discount: 0 }))}>{bill.unit === '%' ? '%' : config.currency.symbol}</button></span></div>
-            {config.taxRates.length > 1 && <div><label>VAT <select className="tax" aria-label="Thuế suất VAT" value={sum.rate} onChange={(e) => patch(() => ({ tax: Number(e.target.value) }))}>{config.taxRates.map((r) => <option key={r} value={r}>{r}%</option>)}</select></label><span>{fmtMoney(sum.tax)}</span></div>}
-            {(bill.ship || isOrder || bill.fee > 0) && <div><label htmlFor="pos-fee">{config.labels.fee}</label><MoneyInput id="pos-fee" placeholder="0" value={bill.fee} onChange={(v) => patch(() => ({ fee: v }))} /></div>}
-            {isOrder && <div><label htmlFor="pos-expected">Hẹn giao</label><input id="pos-expected" type="date" value={bill.expected_at} onChange={(e) => patch(() => ({ expected_at: e.target.value }))} /></div>}
-            {bill.order?.paid > 0 && <div><span>Khách đã trả</span><span>−{fmtMoney(bill.order.paid)}</span></div>}
+        {step === 'done' && done ? <Done {...done} onNext={next} /> : <>
+          {(bill.order || isOrder || narrow) && <header className="panel-head"><h2>{bill.order ? 'Đơn ' + bill.order.number : isOrder ? 'Đặt trước' : 'Thanh toán'}</h2>{isOrder && !bill.order && <button type="button" className="quiet" onClick={() => preorder(false)}>Bán ngay</button>}{closeSide}</header>}
+          <div className="panel-body">
+            <div className="who"><Icon name="person" /><Combo id="pos-customer" label={config.labels.customer} value={bill.customer_id} placeholder={walkIn?.name ?? 'Chọn khách'} onPick={setCustomer}
+              options={[...(walkIn ? [{ id: '', label: walkIn.name, sub: '' }] : []), ...(customers ?? []).filter((c) => c.active && c.id !== walkIn?.id).map((c) => ({ id: c.id, label: c.name, sub: c.phone }))]} />
+              <button className="icon-btn" aria-label="Thêm khách hàng" onClick={() => setDialog('customer')}><Icon name="plus" size={18} /></button>
+              {!isWalkIn && (book || customer.receivable > 0) && <p>{[book?.name].filter(Boolean).join('')}{customer.receivable > 0 && <span className={customer.overdue ? 'text-danger' : ''}>Đang nợ {fmtMoney(customer.receivable)}</span>}</p>}</div>
+            {bill.ship && <ShipForm ship={bill.ship} config={config} due={sum.due} onChange={(ship) => patch(() => ({ ship }))} onClose={() => patch(() => ({ ship: null, fee: bill.order ? bill.fee : 0, given: null, open: (bill.open ?? []).filter((k) => k !== 'fee') }))} />}
+            <div className="sums">
+              {(bill.discount > 0 || shown('discount')) && <div><label htmlFor="pos-discount">Giảm giá</label><span className="with-unit"><MoneyInput id="pos-discount" autoFocus={!bill.discount} placeholder="0" value={bill.discount} onChange={(v) => patch((b) => ({ discount: b.unit === '%' ? Math.min(100, v) : v }))} />
+                <button type="button" aria-label={`Đổi sang giảm theo ${bill.unit === '%' ? 'số tiền' : 'phần trăm'}`} onClick={() => patch((b) => ({ unit: b.unit === '%' ? 'đ' : '%', discount: 0 }))}>{bill.unit === '%' ? '%' : config.currency.symbol}</button></span></div>}
+              {(bill.fee > 0 || shown('fee')) && <div><label htmlFor="pos-fee">{config.labels.fee}</label><MoneyInput id="pos-fee" placeholder="0" value={bill.fee} onChange={(v) => patch(() => ({ fee: v }))} /></div>}
+              {(sum.rate > 0 || (shown('more') && config.taxRates.length > 1)) && <div><label>VAT <select className="tax" aria-label="Thuế suất VAT" value={sum.rate} onChange={(e) => patch(() => ({ tax: Number(e.target.value) }))}>{config.taxRates.map((x) => <option key={x} value={x}>{x}%</option>)}</select></label><span>{fmtMoney(sum.tax)}</span></div>}
+              {shown('more') && books?.length > 0 && <div><label htmlFor="pos-book">{config.labels.priceBook}</label><select id="pos-book" aria-label="Bảng giá" value={bill.book} onChange={(e) => setBook(e.target.value)}><option value="auto">{autoBook ? autoBook.name : 'Giá bán chung'}</option>{autoBook && <option value="none">Giá bán chung</option>}{books.filter((b) => b.running && b.id !== autoBook?.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+              {isOrder && <div><label htmlFor="pos-expected">Hẹn giao</label><input id="pos-expected" type="date" value={bill.expected_at} onChange={(e) => patch(() => ({ expected_at: e.target.value }))} /></div>}
+              {bill.order?.paid > 0 && <div><span>Đã trả trước</span><span>−{fmtMoney(bill.order.paid)}</span></div>}
+              {(bill.note || shown('note')) && <input value={bill.note} autoFocus={!bill.note} maxLength={1000} placeholder="Ghi chú đơn hàng" aria-label="Ghi chú đơn hàng" onChange={(e) => patch(() => ({ note: e.target.value }))} />}
+            </div>
+            <div className="extras">{!bill.discount && !shown('discount') && extra('discount', 'Giảm giá')}{!bill.ship && !isOrder && extra('ship', 'Giao hàng', deliver)}{!isOrder && !bill.order && !bill.ship && extra('order', 'Đặt trước', () => preorder(true))}
+              {!bill.note && !shown('note') && extra('note', 'Ghi chú')}{!shown('more') && (config.taxRates.length > 1 || books?.length > 0) && extra('more', 'Khác')}</div>
+          </div>
+          <footer className="panel-foot">
+            <div className="grand"><span>{fmtQty(sum.count)} món</span><strong>{fmtMoney(sum.due)}</strong></div>
+            {hasLines && <Pay pay={pay} due={sum.due} kind={kind} config={config} isWalkIn={isWalkIn} customer={customer} onChange={(v) => patch(() => v)} />}
             {noAddress && hasLines && <p className="notice">Nhập người nhận, điện thoại và địa chỉ giao.</p>}
-            <button className="pos-cta split" disabled={!ready} onClick={() => setStep('pay')}><span>{isOrder ? 'Đặt hàng' : bill.ship ? 'Giao hàng' : 'Thanh toán'} <kbd>F9</kbd></span><strong>{fmtMoney(sum.due)}</strong></button>
+            {fail && <p className="form-error" role="alert">{fail}</p>}
+            <button className="pos-cta" disabled={!ready || pay.blocked || busy} onClick={submit}>{isOrder ? 'Lưu đơn đặt trước' : bill.ship ? 'Giao hàng' : 'Thanh toán'}<kbd>F9</kbd></button>
           </footer></>}
       </aside></>}
-    <button className="pos-bar" disabled={!hasLines && !isReturn} onClick={() => setCartOpen(true)}><span>{isReturn ? 'Hoàn tiền trả hàng' : isOrder ? 'Đặt hàng' : 'Thanh toán'}{!isReturn && ` · ${fmtQty(sum.count)} món`}</span>{!isReturn && <strong>{fmtMoney(sum.due)}</strong>}</button>
+    <button className="pos-bar" disabled={!hasLines && !isReturn} onClick={() => setCartOpen(true)}><span>{isReturn ? 'Hoàn tiền' : `Thanh toán · ${fmtQty(sum.count)} món`}</span>{!isReturn && <strong>{fmtMoney(sum.due)}</strong>}</button>
 
     {dialog === 'customer' && <CustomerForm config={config} onClose={() => setDialog('')} onSaved={async (id) => { setDialog(''); const list = await api('/api/customers'); reloadCustomers(); setCustomer(id, list); }} />}
-    {['invoice', 'order', 'shipment', 'pick-return'].includes(dialog) && <Recent first={dialog === 'pick-return' ? 'invoice' : dialog} returning={dialog === 'pick-return'} config={config} onClose={() => setDialog('')} onReturn={openReturn} onProcess={openOrder} onPrint={(d) => print(<Till doc={d} config={config} />)} />}
+    {['invoice', 'pick-return'].includes(dialog) && <Recent first="invoice" returning={dialog === 'pick-return'} config={config} onClose={() => setDialog('')} onReturn={openReturn} onProcess={openOrder} onPrint={(d) => print(<Till doc={d} config={config} />)} />}
     {dialog === 'options' && <Options settings={settings} onChange={setSettings} onClose={() => setDialog('')} />}
     {dialog === 'keys' && <Shortcuts onClose={() => setDialog('')} />}
     {slip}

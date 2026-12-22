@@ -326,7 +326,8 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   function sellable(params) {
     const reserved = reservedMap(); const wh = params.get('warehouse') ?? '';
     const images = extras.images(); const barcodes = new Map(all('SELECT id,barcode FROM items').map((i) => [i.id, i.barcode]));
-    return kho.stock(params).map((r) => { const held = reserved.get(`${r.id}|${wh}`) ?? 0; return { ...r, barcode: barcodes.get(r.id), image: images[r.id] ?? '', reserved: held, available: roundQty(r.qty - held) }; });
+    const sold = new Map(all("SELECT dl.item_id, sum(dl.qty) AS n FROM documents d JOIN order_issues oi ON oi.document_id=d.id JOIN document_lines dl ON dl.document_id=d.id WHERE d.type='issue' AND d.status='completed' AND d.occurred_at>=? GROUP BY dl.item_id", new Date(Date.now() - 30 * 864e5).toISOString()).map((r) => [r.item_id, r.n]));
+    return kho.stock(params).map((r) => { const held = reserved.get(`${r.id}|${wh}`) ?? 0; return { ...r, barcode: barcodes.get(r.id), image: images[r.id] ?? '', sold: sold.get(r.id) ?? 0, reserved: held, available: roundQty(r.qty - held) }; });
   }
 
   const findDoc = (kind, id) => one('SELECT * FROM sales_docs WHERE id=? AND kind=?', id, kind) ?? (() => { throw missing(); })();

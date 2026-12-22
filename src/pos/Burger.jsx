@@ -12,7 +12,7 @@ export function Burger({ groups }) {
     document.addEventListener('mousedown', close); window.addEventListener('keydown', esc); return () => { document.removeEventListener('mousedown', close); window.removeEventListener('keydown', esc); };
   }, [open]);
   return <div className="burger" ref={ref}><button className="icon-btn" aria-label="Mở menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'} size={22} /></button>
-    {open && <div className="burger-menu" role="menu">{groups.map((items, i) => <div key={i}>{items.filter(Boolean).map(([icon, label, onClick, side, off]) => <button key={label} role="menuitem" disabled={off} onClick={() => { setOpen(false); onClick(); }}><Icon name={icon} /><span>{label}</span>{side && <small>{side}</small>}</button>)}</div>)}</div>}</div>;
+    {open && <div className="burger-menu" role="menu">{groups.map((items, i) => <div key={i}>{items.filter(Boolean).map((item, n) => { if (!Array.isArray(item)) return React.cloneElement(item, { key: n }); const [icon, label, onClick, side, off] = item; return <button key={label} role="menuitem" disabled={off} onClick={() => { setOpen(false); onClick(); }}><Icon name={icon} /><span>{label}</span>{side && <small>{side}</small>}</button>; })}</div>)}</div>}</div>;
 }
 
 const LISTS = { invoice: ['Hóa đơn', '/api/orders?stage=delivered', '/don-hang?stage=delivered'], order: ['Đơn đặt hàng', '/api/orders?stage=open', '/don-hang?stage=open'], shipment: ['Vận đơn', '/api/shipments?', '/giao-hang'], return: ['Phiếu trả', '/api/returns?', '/tra-hang'] };
@@ -41,14 +41,14 @@ export function Recent({ first, returning, config, onClose, onReturn, onProcess,
   </Modal>;
 }
 
-const OPTIONS = [['autoPrint', 'Tự in phiếu sau khi hoàn tất'], ['multiPick', 'Giữ danh sách tìm hàng mở để chọn nhiều món liền'], ['newestFirst', 'Món mới chọn nằm trên cùng'], ['photos', 'Hiện ảnh hàng trong giỏ'], ['stock', 'Hiện số tồn trên thẻ hàng']];
+const OPTIONS = [['autoPrint', 'Tự in phiếu sau khi hoàn tất'], ['multiPick', 'Giữ danh sách tìm hàng mở để chọn nhiều món liền'], ['newestFirst', 'Món mới chọn nằm trên cùng'], ['cards', 'Hiện thẻ hàng có ảnh'], ['stock', 'Báo hàng sắp hết trên thẻ']];
 export function Options({ settings, onChange, onClose }) {
-  return <Modal title="Tùy chọn hiển thị" onClose={onClose} footer={<><button className="button" onClick={() => onChange(DEFAULTS)}>Về mặc định</button><button className="button primary" onClick={onClose}>Xong</button></>}>
+  return <Modal title="Tùy chọn trang bán" onClose={onClose} footer={<><button className="button" onClick={() => onChange(DEFAULTS)}>Về mặc định</button><button className="button primary" onClick={onClose}>Xong</button></>}>
     <div className="option-list">{OPTIONS.map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={settings[k]} onChange={(e) => onChange({ ...settings, [k]: e.target.checked })} />{l}</label>)}</div>
     <p className="muted small">Lưu riêng cho máy này.</p></Modal>;
 }
 
-export const SHORTCUTS = [['F3', 'Tìm hàng, quét mã vạch'], ['F4', 'Chọn khách hàng'], ['F6', 'Mở hóa đơn mới'], ['F9', 'Thanh toán, đặt hàng hoặc nhận trả'], ['Enter', 'Thêm món đang chọn, hoàn tất thanh toán'], ['Esc', 'Đóng danh sách, quay lại giỏ hàng']];
+export const SHORTCUTS = [['F3', 'Tìm hàng, quét mã vạch'], ['F4', 'Chọn khách hàng'], ['F6', 'Mở phiếu mới'], ['F8', 'Nhập tiền khách đưa'], ['F9', 'Hoàn tất thanh toán'], ['Enter', 'Thêm món đang chọn'], ['Esc', 'Đóng danh sách']];
 export function Shortcuts({ onClose }) {
   return <Modal title="Phím tắt" onClose={onClose}><dl className="shortcuts">{SHORTCUTS.map(([k, l]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{l}</dd></div>)}</dl>
     <p className="muted small">Hóa đơn in khổ 80 mm. Chọn máy in mặc định trong hộp thoại in của trình duyệt.</p></Modal>;

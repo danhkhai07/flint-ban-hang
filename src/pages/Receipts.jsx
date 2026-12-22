@@ -1,13 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, fmtDateTime, moneyWords, useLocation, navigate, toLocalInput } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, Tabs, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, dateRange } from '../ui.jsx';
 import { CompanyHead } from '../print.jsx';
 
 const KIND = { collect: 'Phiếu thu', refund: 'Phiếu chi hoàn tiền' };
-
-export function MoneyTabs({ value }) {
-  return <Tabs label="Thu tiền và công nợ" value={value} onChange={(k) => navigate(k)} tabs={[['/cong-no', 'Công nợ khách'], ['/thu-tien', 'Phiếu thu']]} />;
-}
 
 // Collect from (or refund to) a customer; `order` fixes the money on one order.
 export function ReceiptForm({ config, kind = 'collect', customerId = '', order, giveBack, onClose, onSaved }) {
@@ -75,7 +71,7 @@ export default function Receipts({ config, toast }) {
   const { data, error, reload } = useApi('/api/receipts?' + params);
   return <>
     <PageHead title="Thu tiền và công nợ">
-      <button className="button primary" onClick={() => setAdding(true)}>Thu tiền khách</button></PageHead><MoneyTabs value="/thu-tien" />
+      <button className="button primary" onClick={() => setAdding(true)}>Thu tiền khách</button></PageHead>
     <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số phiếu, khách, số đơn" values={f} onChange={setF} fields={[
       { key: 'time', label: 'Thời gian', type: 'daterange' },
       { key: 'kind', label: 'Loại phiếu', type: 'segmented', options: [['collect', 'Phiếu thu'], ['refund', 'Hoàn tiền']] },

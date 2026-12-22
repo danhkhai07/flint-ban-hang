@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApi, fmtMoney, normalize, downloadCsv } from '../lib.js';
 import { PageHead, Badge, Empty, FilterBar } from '../ui.jsx';
 import { CustomerDetail } from './Customers.jsx';
-import { ReceiptForm, MoneyTabs } from './Receipts.jsx';
+import { ReceiptForm } from './Receipts.jsx';
 
 export const BUCKETS = [['opening', 'Nợ đầu kỳ'], ['current', 'Chưa đến hạn'], ['d30', 'Trễ 1–30 ngày'], ['d60', 'Trễ 31–60 ngày'], ['over', 'Trễ trên 60 ngày']];
 function AgeBar({ aging, thin }) {
@@ -24,7 +24,7 @@ export default function Debts({ config, toast }) {
   return <>
     <PageHead title="Thu tiền và công nợ">
       <button className="button" onClick={() => downloadCsv('/api/debts.csv', 'cong-no-khach.csv')}>Xuất Excel</button><button className="button primary" onClick={() => setPay('any')}>Thu tiền khách</button></PageHead>
-    <MoneyTabs value="/cong-no" />
+    
     {data && <section className="card debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => c.receivable))}<small> {config.currency.symbol}</small></strong>{total(prepaid) > 0 && <small>đã trừ {fmtMoney(total(prepaid))} khách trả trước</small>}</div>
       <div className="debt-ages"><AgeBar aging={aging} /><dl>{BUCKETS.map(([k, l]) => <div key={k}><dt><i className={'age-' + k} />{l}</dt><dd>{fmtMoney(aging[k])}</dd></div>)}</dl></div></section>}
     <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên, SĐT" values={f} onChange={setF} fields={[

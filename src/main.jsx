@@ -6,7 +6,7 @@ import '@fontsource/be-vietnam-pro/700.css';
 import './styles.css';
 import './sales.css';
 import { api, useLocation, navigate, setFormats, DOC_TYPES } from './lib.js';
-import { Link, Tabs, useToast } from './ui.jsx';
+import { Link, Section, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
 import Pos from './pages/Pos.jsx';
 import Overview from './pages/Overview.jsx';
@@ -23,14 +23,16 @@ import { DocumentList, DocumentForm } from './kho/Documents.jsx';
 import Suppliers from './kho/Suppliers.jsx';
 import Warehouses from './kho/Warehouses.jsx';
 
-// [path, label, icon, other paths that belong to it]
-const nav = (config) => {
-  const docs = Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => t.path);
+// The menu has one entry per section; the pages of a section are reached from its heading.
+const sections = (config) => {
+  const l = config.labels; const docs = Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => [t.path, t.short]);
   return [
-    { group: '', links: [['/', 'Tổng quan', 'home'], ['/don-hang', config.labels.order, 'order'], ['/tra-hang', config.labels.return, 'undo'], ['/giao-hang', config.labels.shipment, 'truck'], ['/bao-gia', config.labels.quote, 'quote'], ['/khach-hang', config.labels.customer, 'users'], ['/bang-gia', config.labels.priceBook, 'tag'], ['/cong-no', 'Thu tiền, công nợ', 'money', ['/thu-tien']]] },
-    { group: config.labels.warehouse, links: [['/ton-kho', 'Tồn kho', 'box'], ['/hang-hoa', config.labels.item, 'list'], [docs[0], 'Phiếu kho', 'doc', docs],
-      ...(config.warehousePages ? [['/nha-cung-cap', config.labels.supplier, 'truck']] : [])] },
-    { group: '', links: [['/cau-hinh', 'Cấu hình', 'gear', ['/kho']]] },
+    { label: 'Tổng quan', icon: 'home', links: [['/', 'Tổng quan']] },
+    { label: l.order, icon: 'order', links: [['/don-hang', l.order], ['/bao-gia', l.quote], ['/giao-hang', l.shipment], ['/tra-hang', l.return]] },
+    { label: l.customer, icon: 'users', links: [['/khach-hang', l.customer], ['/cong-no', 'Công nợ'], ['/thu-tien', 'Thu chi']] },
+    { label: l.item, icon: 'box', links: [['/hang-hoa', l.item], ['/ton-kho', 'Tồn kho'], ['/bang-gia', l.priceBook]] },
+    { label: l.warehouse, icon: 'doc', links: [...docs, ...(config.warehousePages ? [['/nha-cung-cap', l.supplier]] : [])] },
+    { label: 'Cấu hình', icon: 'gear', links: [['/cau-hinh', 'Cấu hình'], ...(config.warehousePages ? [['/kho', 'Danh sách ' + l.warehouse.toLowerCase()]] : [])] },
   ];
 };
 
@@ -91,23 +93,19 @@ function App() {
   if (config.auth.enabled && !config.auth.signedIn) return <Login config={config} onDone={load} />;
   if (path === '/pos') return <><Pos config={config} toast={toast} />{toastEl}</>;
   const within = (to) => to === '/' ? path === '/' : path === to || path.startsWith(to + '/');
-  const docTabs = Object.entries(DOC_TYPES).filter(([type]) => config.warehousePages || type === 'issue').map(([, t]) => [t.path, t.short]);
+  const menuItems = sections(config); const section = menuItems.find((x) => x.links.some(([to]) => within(to)));
   return <div className="app">
-    <header className="topbar"><button className="icon-btn" aria-label="Mở menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="list" /></button><b>{config.brand.name}</b>
+    <header className="topbar"><button className="icon-btn" aria-label="Mở menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button><b>{config.brand.name}</b>
       <Link to="/pos" className="button primary compact"><Icon name="pos" size={18} />Bán tại quầy</Link></header>
     <nav className={'sidebar' + (menu ? ' open' : '')} aria-label="Điều hướng">
       <Link to="/" className="brand"><img src={config.brand.logo} alt="" /><span>{config.brand.name.replace(/^Flint /, '')}</span></Link>
       <Link to="/pos" className="pos-link"><Icon name="pos" />Bán tại quầy</Link>
-      {nav(config).map((g, i) => <div key={i} className="nav-group">{g.group && <p>{g.group}</p>}
-        {g.links.map(([to, label, icon, also = []]) => { const on = within(to) || also.some(within); return <Link key={to} to={to} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}><Icon name={icon} />{label}</Link>; })}
-      </div>)}
-      {config.demo.enabled && <p className="demo-note">Bản demo. Nạp lại dữ liệu mẫu trong Cấu hình.</p>}
+      {menuItems.map((x) => <Link key={x.label} to={x.links[0][0]} className={x === section ? 'active' : ''} aria-current={x === section ? 'page' : undefined}><Icon name={x.icon} />{x.label}</Link>)}
+      {config.demo.enabled && <p className="demo-note">Bản demo</p>}
     </nav>
     {menu && <div className="scrim" onClick={() => setMenu(false)} />}
     <main className="content">
-      {docTabs.length > 1 && docTabs.some(([to]) => path === to) && <Tabs label="Loại phiếu kho" value={path} onChange={navigate} tabs={docTabs} />}
-      {config.warehousePages && ['/cau-hinh', '/kho'].includes(path) && <Tabs label="Cấu hình" value={path} onChange={navigate} tabs={[['/cau-hinh', 'Cấu hình module'], ['/kho', 'Danh sách ' + config.labels.warehouse.toLowerCase()]]} />}
-      {route(path, { config, toast })}</main>
+      <Section.Provider value={section && { ...section, path }}>{route(path, { config, toast })}</Section.Provider></main>
     {toastEl}
   </div>;
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
 import { api, navigate, fmtQty, fmtMoney, normalize } from './lib.js';
@@ -10,9 +10,12 @@ export function Link({ to, children, className, ...rest }) {
   }}>{children}</a>;
 }
 
+// Pages of one section share a heading: the current page is the title, its neighbours sit beside it.
+export const Section = createContext(null);
 export function PageHead({ title, children, sub }) {
+  const section = useContext(Section); const here = section?.links.length > 1 && section.links.some(([to]) => to === section.path);
   return <div className="page-head">
-    <div><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}</div>
+    <div>{here ? <nav className="heads" aria-label={section.label}>{section.links.map(([to, label]) => to === section.path ? <h1 key={to}>{label}</h1> : <Link key={to} to={to}>{label}</Link>)}</nav> : <h1>{title}</h1>}{sub && <p className="muted">{sub}</p>}</div>
     {children && <div className="page-actions">{children}</div>}
   </div>;
 }

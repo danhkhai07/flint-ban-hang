@@ -1,12 +1,12 @@
 // One open tab at the till, its totals and the per-browser settings.
 import { lineAmount } from '../lib.js';
 
-export const TYPES = { sale: 'Hóa đơn', order: 'Đặt hàng', return: 'Trả hàng' };
+export const TYPES = { sale: 'Phiếu', order: 'Đặt trước', return: 'Trả hàng' };
 export const MAX_BILLS = 8;
-export const DEFAULTS = { mode: 'normal', autoPrint: false, multiPick: false, newestFirst: false, photos: true, stock: true };
+export const DEFAULTS = { autoPrint: false, multiPick: false, newestFirst: false, cards: true, stock: true };
 
 export const blank = (bills, type = 'sale', more = {}) => ({ key: crypto.randomUUID(), type, n: Math.max(0, ...bills.filter((b) => b.type === type).map((b) => b.n)) + 1,
-  customer_id: '', book: 'auto', lines: [], discount: 0, unit: 'đ', tax: null, fee: 0, note: '', ship: null, expected_at: '', order: null, ...more });
+  customer_id: '', book: 'auto', lines: [], discount: 0, unit: 'đ', tax: null, fee: 0, note: '', ship: null, expected_at: '', order: null, method: '', given: null, open: [], ...more });
 export const billName = (b) => b.order ? `${b.type === 'return' ? 'Trả ' : ''}${b.order.number}` : `${TYPES[b.type]} ${b.n}`;
 
 export function totals(bill, lines, config) {
@@ -24,4 +24,4 @@ export const fromOrder = (d) => ({ type: 'sale', order: { id: d.id, number: d.nu
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
-export const store = (config) => ({ load: () => read('flint-pos:v2:' + config.brand.name), save: (v) => write('flint-pos:v2:' + config.brand.name, v) });
+export const store = (config) => ({ load: () => read('flint-pos:v3:' + config.brand.name), save: (v) => write('flint-pos:v3:' + config.brand.name, v) });

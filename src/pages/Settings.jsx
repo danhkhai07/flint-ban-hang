@@ -12,7 +12,7 @@ export default function Settings({ config, toast }) {
     try { await api('/api/demo/reset', 'POST', {}); toast('Đã nạp lại dữ liệu mẫu.'); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   }
   return <>
-    <PageHead title="Cấu hình module" sub="Mọi tham số dưới đây nằm trong một file banhang.config.json, đổi là nhân bản cho khách khác." />
+    <PageHead title="Cấu hình module" />
     <div className="grid-2">
       <section className="card"><h2>Bán hàng</h2><dl className="facts">
         <Fact label="Nhóm khách và chiết khấu" wide>{config.customerGroups.map((g) => `${g.label} ${g.discount}%`).join(' · ')}</Fact>

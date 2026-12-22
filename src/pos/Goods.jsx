@@ -26,12 +26,11 @@ export function GoodsSearch({ inputRef, items, picked, canPick, priceOf, onAdd, 
         if (e.key === 'ArrowDown') { e.preventDefault(); if (open) setActive((a) => Math.min(a + 1, list.length - 1)); else setOpen(true); }
         if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
         if (e.key === 'Enter') { e.preventDefault(); onEnter(); }
-        if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); }
+        if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); setQ(''); }
         if (e.key === 'Tab') setOpen(false);
       }} /><kbd>F3</kbd>
     {open && items && <ul className="goods-list" id="goods-list" role="listbox" aria-label="Kết quả tìm hàng">{list.map((i, n) => { const free = canPick(i); return <li key={i.id} role="option" aria-selected={n === active} aria-disabled={!free} onMouseEnter={() => setActive(n)} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>
-      <Photo item={i} config={config} /><div><b>{i.name}</b><small>{i.code}{i.reserved > 0 && ` · đang giữ cho đơn khác ${fmtQty(i.reserved)}`}</small></div>
-      {picked.get(i.id) > 0 && <span className="tile-qty">{fmtQty(picked.get(i.id))}</span>}
+      <Photo item={i} config={config} /><div><b>{i.name}</b><small>{i.code}{i.reserved > 0 && ` · giữ cho đơn khác ${fmtQty(i.reserved)}`}</small></div>
       <div className="num"><b>{fmtMoney(priceOf(i))}</b><small className={i.qty <= 0 ? 'text-danger' : i.low ? 'text-warn' : ''}>{i.qty <= 0 ? 'Hết hàng' : `Tồn ${fmtQty(i.qty)} ${i.unit}`}</small></div></li>; })}
       {!list.length && <li className="none">Không có {config.labels.itemShort} khớp với "{q.trim()}".</li>}</ul>}
   </div>;
@@ -41,12 +40,12 @@ export function GoodsSearch({ inputRef, items, picked, canPick, priceOf, onAdd, 
 export function QuickPick({ items, picked, canPick, priceOf, onAdd, showStock, config }) {
   const [category, setCategory] = useState('');
   const categories = [...new Set((items ?? []).map((i) => i.category).filter(Boolean))];
-  const list = (items ?? []).filter((i) => !category || i.category === category);
+  const list = (items ?? []).filter((i) => !category || i.category === category).sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 60); // best sellers first; the rest is one search away
   return <section className="quick-pick" aria-label="Chọn nhanh hàng hóa">
     <div className="pos-cats">{['', ...categories].map((c) => <button key={c} aria-pressed={c === category} onClick={() => setCategory(c)}>{c || 'Tất cả'}</button>)}</div>
     <div className="tiles">{list.map((i) => { const n = picked.get(i.id) ?? 0; return <button key={i.id} className={'tile' + (n ? ' picked' : '')} disabled={!canPick(i)} title={i.name} onClick={() => onAdd(i)}>
       <span className="tile-photo"><Photo item={i} config={config} />{n > 0 && <b className="tile-qty">{fmtQty(n)}</b>}{i.qty <= 0 && <em>Hết hàng</em>}</span>
       <span className="tile-name">{i.name}</span>
-      <span className="tile-foot"><b>{fmtMoney(priceOf(i))}</b>{showStock && i.qty > 0 && <small className={i.low ? 'text-warn' : ''}>Còn {fmtQty(i.qty)}</small>}</span></button>; })}</div>
+      <span className="tile-foot"><b>{fmtMoney(priceOf(i))}</b>{showStock && i.low && i.qty > 0 && <small className="text-warn">còn {fmtQty(i.qty)}</small>}</span></button>; })}</div>
   </section>;
 }

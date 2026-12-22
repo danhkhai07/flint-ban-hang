@@ -106,7 +106,7 @@ export default function Items({ config, toast }) {
       { key: 'unit', label: 'Đơn vị tính', type: 'select', options: units.map((u) => [u, u]) },
     ]} />
     {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table">
+    <div className="table-wrap card flush"><table className="table t-item">
       <thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>ĐVT</th><th className="num">Giá vốn</th><th className="num">Giá bán</th><th className="num">Tồn</th><th /></tr></thead>
       <tbody>{rows.map((i) => <tr key={i.id} className="clickable" onClick={() => setViewing(i.id)}>
         <td><b>{i.code}</b></td><td><span className="cell-item"><Photo item={i} config={config} /><span>{i.name}</span></span> {!i.active && <Badge>Ngừng</Badge>}</td><td>{i.category}</td><td>{i.unit}</td>
@@ -148,14 +148,14 @@ export function Stock({ config }) {
       { key: 'category', label: 'Nhóm', type: 'select', options: (categories ?? []).map((c) => [c, c]) },
     ]} />
     {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table">
+    <div className="table-wrap card flush"><table className="table t-stock">
       <thead><tr><th>Mã</th><th>Tên</th><th>ĐVT</th>{!wh && active.length > 1 && active.map((w) => <th key={w.id} className="num">{w.name}</th>)}
-        <th className="num">{wh ? 'Tồn' : 'Tổng tồn'}</th><th className="num">Định mức</th><th className="num">Giá vốn</th><th className="num">Giá trị tồn</th></tr></thead>
+        <th className="num sum-col">{wh ? 'Tồn' : 'Tổng tồn'}</th><th className="num">Định mức</th><th className="num">Giá vốn</th><th className="num sum-col">Giá trị tồn</th></tr></thead>
       <tbody>{rows.map((r) => <tr key={r.id} className="clickable" onClick={() => setViewing(r.id)}>
         <td><b>{r.code}</b></td><td>{r.name}{r.qty <= 0 ? <Badge tone="red">Hết</Badge> : r.low && <Badge tone="amber">Sắp hết</Badge>}</td><td>{r.unit}</td>
         {!wh && active.length > 1 && active.map((w) => <td key={w.id} className="num muted">{fmtQty(r.per_warehouse[w.id] ?? 0)}</td>)}
-        <td className="num"><b>{fmtQty(r.qty)}</b></td><td className="num muted">{fmtQty(r.min_stock)}</td>
-        <td className="num">{fmtMoney(r.cost)}</td><td className="num">{fmtMoney(r.value)}</td>
+        <td className="num sum-col"><b>{fmtQty(r.qty)}</b></td><td className="num muted">{fmtQty(r.min_stock)}</td>
+        <td className="num">{fmtMoney(r.cost)}</td><td className="num sum-col">{fmtMoney(r.value)}</td>
       </tr>)}</tbody>
       {rows.length > 0 && <tfoot><tr><td colSpan={3 + (!wh && active.length > 1 ? active.length : 0)}>Tổng</td>
         <td className="num">{fmtQty(rows.reduce((s, r) => s + r.qty, 0))}</td><td /><td /><td className="num">{fmtMoney(total)}</td></tr></tfoot>}

@@ -3,44 +3,39 @@ import { fmtMoney } from '../lib.js';
 import { MoneyInput } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 
-// Likely notes a customer hands over: the exact sum, then rounded up to common denominations.
-const cashOptions = (total) => [...new Set([total, ...[10e3, 50e3, 100e3, 200e3, 500e3].map((s) => Math.ceil(total / s) * s)])].sort((a, b) => a - b).slice(0, 4);
+// Likely notes a customer hands over: rounded up to common denominations.
+const cashOptions = (total) => [...new Set([10e3, 50e3, 100e3, 200e3, 500e3].map((s) => Math.ceil(total / s) * s))].filter((v) => v > total).sort((a, b) => a - b).slice(0, 3);
 
-// kind: sale (rest becomes debt), cod (rest is collected on delivery), order (deposit)
-export function Pay({ config, kind, due, customer, walkIn, autoPrint, onAutoPrint, onClose, onPay }) {
-  const prepay = kind !== 'sale'; const cashMethod = config.paymentMethods[0];
-  const [method, setMethod] = useState(cashMethod); const [given, setGiven] = useState(prepay ? 0 : due);
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  const cash = method === cashMethod; const change = Math.max(0, given - due); const owed = Math.max(0, due - given); const debt = (customer?.receivable ?? 0) + owed;
-  const blocked = kind === 'sale' && owed > 0 && walkIn; const over = kind !== 'order' && owed > 0 && customer?.credit_limit > 0 && config.creditLimit !== 'off' && debt > customer.credit_limit;
-  async function submit(e) {
-    e.preventDefault(); if (busy || blocked) return;
-    setBusy(true); setError('');
-    try { await onPay({ method, amount: Math.min(given, due) }, { given: cash ? given : 0, change: cash ? change : 0 }); } catch (x) { setError(x.message); setBusy(false); }
-  }
-  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
-  return <form className="pos-pay" onSubmit={submit} aria-label="Thanh toán">
-    <header><button type="button" className="icon-btn" aria-label="Quay lại giỏ hàng" onClick={onClose}><Icon name="back" /></button><h2>{{ sale: 'Thanh toán', cod: 'Giao hàng', order: 'Đặt hàng' }[kind]}</h2></header>
-    <div className="pay-due"><span>{kind === 'order' ? 'Giá trị đơn' : 'Khách cần trả'}</span><strong>{fmtMoney(due)}</strong></div>
-    <div className="choice" role="group" aria-label="Hình thức">{config.paymentMethods.map((m) => <button type="button" key={m} aria-pressed={m === method} onClick={() => { setMethod(m); if (!prepay) setGiven(due); }}>{m}</button>)}</div>
-    <label className="pay-given"><span>{kind === 'order' ? 'Khách đặt cọc' : prepay ? 'Khách trả trước' : cash ? 'Khách đưa' : 'Số tiền nhận'}</span><MoneyInput autoFocus placeholder="0" value={given} onFocus={(e) => e.target.select()} onChange={setGiven} /></label>
-    {cash && !prepay && due > 0 && <div className="quick-cash">{cashOptions(due).map((v) => <button type="button" key={v} aria-pressed={v === given} onClick={() => setGiven(v)}>{fmtMoney(v)}</button>)}</div>}
-    {prepay && due > 0 && <div className="quick-cash">{[[0, 'Chưa trả'], [Math.round(due * .3 / 1000) * 1000, 'Trả 30%'], [Math.round(due * .5 / 1000) * 1000, 'Trả 50%'], [due, 'Trả đủ']].map(([v, l]) => <button type="button" key={l} aria-pressed={v === given} onClick={() => setGiven(v)}>{l}</button>)}</div>}
-    {config.company.bank && method === config.paymentMethods[1] && <p className="muted">{config.company.bank}</p>}
-    <label className="check"><input type="checkbox" checked={autoPrint} onChange={(e) => onAutoPrint(e.target.checked)} />Tự in phiếu sau khi hoàn tất</label>
-    <div className={'pay-result' + (owed && kind === 'sale' ? ' owed' : '')}><span>{!owed ? 'Tiền thối' : { sale: 'Ghi nợ', cod: 'Thu hộ khi giao', order: 'Còn phải trả' }[kind]}</span><strong>{fmtMoney(owed || change)}</strong></div>
-    {blocked && <p className="notice">Chọn tên khách để ghi nợ.</p>}
-    {over && <p className="notice">Khách sẽ nợ {fmtMoney(debt)}, vượt hạn mức {fmtMoney(customer.credit_limit)}.</p>}
-    {error && <p className="form-error" role="alert">{error}</p>}
-    <button className="pos-cta" disabled={busy || blocked}>Hoàn tất <kbd>Enter</kbd></button>
-  </form>;
+// What the customer pays now. kind: sale (the rest becomes debt), cod (the rest is collected on delivery), order (deposit)
+export function payState(bill, due, kind, customer, isWalkIn, config) {
+  const cashMethod = config.paymentMethods[0]; const method = bill.method || cashMethod; const cash = method === cashMethod;
+  const debt = kind === 'sale' && method === 'debt'; const given = debt ? 0 : bill.given ?? (kind === 'sale' ? due : 0);
+  const amount = Math.min(given, due); const owed = due - amount; const after = (customer?.receivable ?? 0) + owed;
+  return { method: debt ? cashMethod : method, picked: method, cash, debt, given, amount, owed, change: cash ? Math.max(0, given - due) : 0, blocked: kind === 'sale' && owed > 0 && isWalkIn,
+    over: kind !== 'order' && owed > 0 && customer?.credit_limit > 0 && config.creditLimit !== 'off' && after > customer.credit_limit ? after : 0 };
+}
+
+export function Pay({ pay, due, kind, config, isWalkIn, customer, onChange }) {
+  const [chips, setChips] = useState(false); // opened by focus and then left open: hiding them on blur would move the button away from under the click
+  const methods = [...config.paymentMethods.map((m) => [m, m]), ...(kind === 'sale' && !isWalkIn ? [['debt', 'Ghi nợ']] : [])];
+  return <div className="pay">
+    <div className="choice" role="group" aria-label="Hình thức thanh toán">{methods.map(([k, l]) => <button type="button" key={k} aria-pressed={pay.picked === k} onClick={() => onChange({ method: k, given: kind === 'sale' ? null : pay.given })}>{l}</button>)}</div>
+    {!pay.debt && <div className="given"><label htmlFor="pos-given">{kind === 'order' ? 'Đặt cọc' : kind === 'cod' ? 'Trả trước' : pay.cash ? 'Khách đưa' : 'Đã nhận'}</label>
+      <MoneyInput id="pos-given" placeholder={kind === 'sale' ? fmtMoney(due) : '0'} value={kind === 'sale' && pay.given === due ? 0 : pay.given} onFocus={(e) => { setChips(true); e.target.select(); }} onChange={(v) => onChange({ given: v || (kind === 'sale' ? null : 0) })} />
+      {chips && pay.cash && kind === 'sale' && <div className="given-chips">{cashOptions(due).map((v) => <button type="button" key={v} onClick={() => onChange({ given: v })}>{fmtMoney(v)}</button>)}</div>}
+      {chips && kind === 'order' && <div className="given-chips">{[.3, .5, 1].map((p) => <button type="button" key={p} onClick={() => onChange({ given: Math.round(due * p / 1000) * 1000 })}>{p === 1 ? 'Trả đủ' : `${p * 100}%`}</button>)}</div>}</div>}
+    {pay.change > 0 && <div className="pay-line"><span>Tiền thối</span><b>{fmtMoney(pay.change)}</b></div>}
+    {pay.owed > 0 && <div className={'pay-line' + (kind === 'sale' ? ' owed' : '')}><span>{{ sale: 'Ghi nợ', cod: 'Thu hộ khi giao', order: 'Còn phải trả' }[kind]}</span><b>{fmtMoney(pay.owed)}</b></div>}
+    {pay.blocked && <p className="notice">Chọn khách để ghi nợ phần còn thiếu.</p>}
+    {pay.over > 0 && <p className="notice">Khách sẽ nợ {fmtMoney(pay.over)}, vượt hạn mức {fmtMoney(customer.credit_limit)}.</p>}
+  </div>;
 }
 
 // title, big = [label, amount], buttons = [[label, onClick]]
 export function Done({ title, big, buttons, onNext }) {
   const next = useRef(null); useEffect(() => { next.current?.focus(); }, []);
   return <div className="pos-done"><span className="done-mark"><Icon name="check" size={30} /></span><h2>{title}</h2>
-    <div className="pay-due"><span>{big[0]}</span><strong>{fmtMoney(big[1])}</strong></div>
-    {buttons.map(([label, onClick]) => <button key={label} className="button" onClick={onClick}>{label}</button>)}
-    <button className="pos-cta" ref={next} onClick={onNext}>Khách tiếp theo <kbd>Enter</kbd></button></div>;
+    <p>{big[0]}</p><strong>{fmtMoney(big[1])}</strong>
+    <div>{buttons.map(([label, onClick]) => <button key={label} className="button" onClick={onClick}>{label}</button>)}</div>
+    <button className="pos-cta" ref={next} onClick={onNext}>Khách tiếp theo</button></div>;
 }

@@ -22,7 +22,7 @@ export default function ReturnPane({ bill, patch, config, warehouse, staff, payR
   }
   payRef.current = submit;
   const everything = () => patch(() => ({ back: Object.fromEntries(lines.map((l) => [l.item_id, l.returnable])) }));
-  return <><section className="pos-main" aria-label="Hàng khách trả">
+  return <><section className="pos-main" aria-label="Hàng khách trả"><div className="bill-sheet return-sheet">
     {order && <div className="return-head"><div><h2>Trả hàng từ {order.number}</h2><p className="muted">{order.customer.name} · mua ngày {fmtDate(order.occurred_at)} · {fmtMoney(order.total)}</p></div><button className="button" onClick={everything} disabled={!lines.some((l) => l.returnable > 0)}>Trả tất cả</button></div>}
     {!order && !error && <p className="muted return-head">Đang tải đơn…</p>}
     <div className="cart-table return">{lines.map((l) => <div key={l.id} className="cart-row">
@@ -30,7 +30,7 @@ export default function ReturnPane({ bill, patch, config, warehouse, staff, payR
       {l.returnable > 0 ? <Stepper value={back[l.item_id] ?? 0} max={l.returnable} label={l.name} invalid={Number(back[l.item_id]) > l.returnable} onChange={(v) => setQty(l.item_id, v)} /> : <span className="muted">Đã trả hết</span>}
       <b className="num">{fmtMoney(Math.round((Number(back[l.item_id]) || 0) * l.return_value))}</b></div>)}</div>
     {lines.length > 0 && <p className="muted small return-hint">Giá trị trả đã tính cả giảm giá và VAT của đơn, không gồm phí giao hàng.</p>}
-  </section>
+  </div></section>
   <aside className="pos-cart" aria-label="Hoàn tiền trả hàng">{aside}
     <div className="side-form">
       <div><span className="side-label">Lý do trả</span><div className="pills">{(config.returnReasons ?? []).map((r) => <button type="button" key={r} aria-pressed={reason === r} onClick={() => set('reason', r)}>{r}</button>)}</div>

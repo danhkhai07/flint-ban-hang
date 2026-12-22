@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, FilterBar, Combo, Menu, Tabs, Meter, Photo, dateRange, ymd } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, FilterBar, Combo, Menu, Tabs, Photo, dateRange, ymd } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 import { PrintDoc, PickSlip, Till, usePrint } from '../print.jsx';
 import { ShipmentForm } from './Shipments.jsx';
@@ -162,12 +162,12 @@ export function SalesList({ kind, config, toast }) {
     <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số, khách, SĐT, ghi chú" values={f} onChange={setF} fields={fields} />
     {error && <p className="form-error">{error}</p>}
     <div className="table-wrap card flush"><table className="table roomy t-doc">
-      <thead><tr><th>{label}</th><th>{config.labels.customer}</th><th>Trạng thái</th><th className="num">Tổng tiền</th>{isOrder ? <th>Đã thu</th> : <th className="num">Hiệu lực đến</th>}</tr></thead>
+      <thead><tr><th>{label}</th><th>{config.labels.customer}</th><th>Trạng thái</th><th className="num">Tổng tiền</th>{isOrder ? <th className="num">Thanh toán</th> : <th className="num">Hiệu lực đến</th>}</tr></thead>
       <tbody>{data?.rows.map((d) => { const net = d.net ?? d.total; const pct = net ? Math.min(100, Math.round(d.paid / net * 100)) : 100; return <tr key={d.id} className="clickable" onClick={() => setOpen(d.id)}>
         <td><b>{d.number}</b><small>{fmtDate(d.occurred_at)}</small></td><td>{d.customer_name}{d.note && <small className="clip">{d.note}</small>}</td>
         <td><Badge tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</Badge>{d.returned ? <Badge tone="amber">{d.returned === 'all' ? 'Đã trả hết' : 'Có trả hàng'}</Badge> : ['confirmed', 'partial'].includes(d.stage) && d.picking && <Badge>{PICKING[d.picking]}</Badge>}</td><td className="num"><b>{fmtMoney(d.total)}</b></td>
-        {isOrder ? <td className="paid-cell">{!['draft', 'cancelled'].includes(d.stage) && <><Meter value={pct} tone={d.late_days ? 'late' : pct === 100 ? 'done' : ''} /><small className={d.late_days ? 'text-danger' : ''}>{pct === 100 ? 'Đủ' : d.late_days ? `Trễ ${d.late_days} ngày, còn ${fmtMoney(d.remaining)}` : 'Còn ' + fmtMoney(d.remaining)}</small></>}</td> : <td className="num">{fmtDay(d.valid_until)}</td>}</tr>; })}</tbody>
-      {data?.count > 0 && <tfoot><tr><td colSpan={3}>{data.count} {label.toLowerCase()}<span className="muted"> · tổng không gồm nháp và đã hủy</span></td><td className="num">{fmtMoney(data.total)}</td><td className={isOrder ? '' : 'num'}>{isOrder && data.outstanding > 0 && `Khách còn nợ ${fmtMoney(data.outstanding)}`}</td></tr></tfoot>}</table>
+        {isOrder ? <td className="num paid-cell">{!['draft', 'cancelled'].includes(d.stage) && <>{pct === 100 ? <span className="muted">Đã thu đủ</span> : <span className={d.late_days ? 'text-danger' : ''}>Còn {fmtMoney(d.remaining)}{d.late_days > 0 && <small className="text-danger">trễ {d.late_days} ngày</small>}</span>}</>}</td> : <td className="num">{fmtDay(d.valid_until)}</td>}</tr>; })}</tbody>
+      {data?.count > 0 && <tfoot><tr><td colSpan={3}>{data.count} {label.toLowerCase()}</td><td className="num">{fmtMoney(data.total)}</td><td className={isOrder ? '' : 'num'}>{isOrder && data.outstanding > 0 && `Khách còn nợ ${fmtMoney(data.outstanding)}`}</td></tr></tfoot>}</table>
       {data && !data.count && <Empty>Không có {label.toLowerCase()} phù hợp. <Link to={BASE[kind] + '/moi'}>Tạo mới</Link></Empty>}
       {data && data.count > data.rows.length && <p className="muted small" style={{ padding: 12 }}>Đang hiện {data.rows.length} dòng mới nhất, lọc thêm để xem phần còn lại.</p>}</div>
     {open && <SalesDetail key={open} kind={kind} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate(BASE[kind]); }} />}
@@ -179,7 +179,7 @@ export function SalesForm({ kind, id, config, toast }) {
   const { data: warehouses } = useApi('/api/warehouses'); const { data: customers, reload: reloadCustomers } = useApi('/api/customers');
   const { data: books } = useApi('/api/price-books');
   const { data: existing, error: loadError } = useApi(id ? `/api/${kind}s/${id}` : null);
-  const [doc, setDoc] = useState(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false);
+  const [doc, setDoc] = useState(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false); const [shown, setShown] = useState([]);
   const [pay, setPay] = useState({ amount: 0, method: config.paymentMethods[0] });
   const { data: stock } = useApi(doc?.warehouse_id ? '/api/sales/stock?warehouse=' + doc.warehouse_id : null);
   useEffect(() => {
@@ -269,9 +269,10 @@ export function SalesForm({ kind, id, config, toast }) {
         </section>
         <dl className="totals">
           <div><dt>Tiền hàng</dt><dd>{fmtMoney(subtotal)}</dd></div>
-          <div><dt>Giảm giá</dt><dd><MoneyInput className="total-input" placeholder="0" aria-label="Giảm giá" value={doc.discount} onChange={(v) => set('discount', v)} /></dd></div>
-          <div><dt>{config.labels.fee}</dt><dd><MoneyInput className="total-input" placeholder="0" aria-label={config.labels.fee} value={doc.fee} onChange={(v) => set('fee', v)} /></dd></div>
-          {config.taxRates.length > 1 && <div><dt>VAT <select className="tax" aria-label="Thuế suất VAT" value={doc.tax_rate} onChange={(e) => set('tax_rate', Number(e.target.value))}>{config.taxRates.map((r) => <option key={r} value={r}>{r}%</option>)}</select></dt><dd>{fmtMoney(tax)}</dd></div>}
+          {(doc.discount > 0 || shown.includes('discount')) && <div><dt>Giảm giá</dt><dd><MoneyInput className="total-input" placeholder="0" aria-label="Giảm giá" value={doc.discount} onChange={(v) => set('discount', v)} /></dd></div>}
+          {(doc.fee > 0 || shown.includes('fee')) && <div><dt>{config.labels.fee}</dt><dd><MoneyInput className="total-input" placeholder="0" aria-label={config.labels.fee} value={doc.fee} onChange={(v) => set('fee', v)} /></dd></div>}
+          {config.taxRates.length > 1 && (doc.tax_rate > 0 || shown.includes('tax')) && <div><dt>VAT <select className="tax" aria-label="Thuế suất VAT" value={doc.tax_rate} onChange={(e) => set('tax_rate', Number(e.target.value))}>{config.taxRates.map((r) => <option key={r} value={r}>{r}%</option>)}</select></dt><dd>{fmtMoney(tax)}</dd></div>}
+          <div className="extras">{[['discount', 'Giảm giá', doc.discount], ['fee', config.labels.fee, doc.fee], config.taxRates.length > 1 && ['tax', 'VAT', doc.tax_rate]].filter((x) => x && !x[2] && !shown.includes(x[0])).map(([k, l]) => <button key={k} type="button" className="quiet" onClick={() => setShown([...shown, k])}>{l}</button>)}</div>
           <div className="grand"><dt>Tổng cộng</dt><dd>{fmtMoney(total)}</dd></div>
         </dl>
         {isOrder && <div className="pair"><Field label="Khách trả ngay" hint={total > 0 && pay.amount !== total && <button type="button" className="linkish" onClick={() => setPay({ ...pay, amount: total })}>Trả đủ</button>}><MoneyInput placeholder="0" value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} /></Field>

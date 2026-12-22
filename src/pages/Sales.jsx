@@ -220,13 +220,6 @@ export function SalesForm({ kind, id, config, toast }) {
     <PageHead title={(id ? 'Sửa ' : 'Tạo ') + label.toLowerCase() + (doc.number ? ' ' + doc.number : '')}><Link className="button" to={BASE[kind] + (id ? '?open=' + id : '')}>Quay lại</Link></PageHead>
     <div className="doc-form">
       <div className="form-main">
-        <section className="card customer-card">
-          <div className="field"><span>{config.labels.customer}</span><div className="with-add">
-            <Combo label={config.labels.customer} value={doc.customer_id} placeholder="Tìm theo tên, SĐT" onPick={(v) => pickCustomer(v)} options={(customers ?? []).filter((c) => c.active || c.id === doc.customer_id).map((c) => ({ id: c.id, label: c.name, sub: [c.phone, c.group].filter(Boolean).join(' · ') }))} />
-            <button type="button" className="button" aria-label={'Thêm ' + config.labels.customer.toLowerCase()} onClick={() => setAdding(true)}>+</button></div></div>
-          {customer && <p className="customer-line">{[customer.group, customer.term_days ? `được nợ ${customer.term_days} ngày` : 'trả ngay'].filter(Boolean).join(', ')}
-            {customer.receivable !== 0 && <> · {customer.receivable < 0 ? 'trả trước' : 'đang nợ'} <b>{fmtMoney(Math.abs(customer.receivable))}</b></>}{customer.overdue > 0 && <span className="text-danger"> · quá hạn {fmtMoney(customer.overdue)}</span>}</p>}
-        </section>
         <section className="card lines-card">
           <ItemPicker sale warehouseId={doc.warehouse_id} exclude={doc.lines.map((l) => l.item_id)} onPick={(item) => setDoc((d) => ({ ...d, lines: [...d.lines, {
             item_id: item.id, code: item.code, name: item.name, unit: item.unit, qty: 1, unit_price: item.price, discount_pct: groupPct(customer) }] }))} />
@@ -254,6 +247,13 @@ export function SalesForm({ kind, id, config, toast }) {
           </div></details>
       </div>
       <aside className="card side">
+        <section className="customer-card">
+          <div className="field"><span>{config.labels.customer}</span><div className="with-add">
+            <Combo label={config.labels.customer} value={doc.customer_id} placeholder="Tìm theo tên, SĐT" onPick={(v) => pickCustomer(v)} options={(customers ?? []).filter((c) => c.active || c.id === doc.customer_id).map((c) => ({ id: c.id, label: c.name, sub: [c.phone, c.group].filter(Boolean).join(' · ') }))} />
+            <button type="button" className="button" aria-label={'Thêm ' + config.labels.customer.toLowerCase()} onClick={() => setAdding(true)}>+</button></div></div>
+          {customer && <p className="customer-line">{[customer.group, customer.term_days ? `được nợ ${customer.term_days} ngày` : 'trả ngay'].filter(Boolean).join(', ')}
+            {customer.receivable !== 0 && <> · {customer.receivable < 0 ? 'trả trước' : 'đang nợ'} <b>{fmtMoney(Math.abs(customer.receivable))}</b></>}{customer.overdue > 0 && <span className="text-danger"> · quá hạn {fmtMoney(customer.overdue)}</span>}</p>}
+        </section>
         <dl className="totals">
           <div><dt>Tiền hàng</dt><dd>{fmtMoney(subtotal)}</dd></div>
           <div><dt>Giảm giá</dt><dd><MoneyInput className="total-input" placeholder="0" aria-label="Giảm giá" value={doc.discount} onChange={(v) => set('discount', v)} /></dd></div>

@@ -136,10 +136,6 @@ export default function Pos({ config, toast }) {
           <button className="icon-btn" aria-label="Thêm hóa đơn" onClick={newBill}><Icon name="plus" size={18} /></button>
           {(bills.length > 1 || lines.length > 0) && <button className="icon-btn" aria-label={`Xóa hóa đơn ${bill.n}`} onClick={() => (!lines.length || window.confirm(`Xóa hóa đơn ${bill.n}?`)) && closeBill(bill.key)}><Icon name="trash" size={18} /></button>}
           <button className="icon-btn only-small" aria-label="Đóng giỏ hàng" onClick={() => setCartOpen(false)}>✕</button></div>
-        <div className="cart-customer"><Icon name="person" /><Combo label={config.labels.customer} value={bill.customer_id} placeholder={walkIn ? walkIn.name : 'Chọn khách'} onPick={setCustomer}
-          options={[...(walkIn ? [{ id: '', label: walkIn.name, sub: '' }] : []), ...(customers ?? []).filter((c) => c.active && c.id !== walkIn?.id).map((c) => ({ id: c.id, label: c.name, sub: c.phone }))]} />
-          <button className="icon-btn" aria-label="Thêm khách hàng" onClick={() => setAdding(true)}><Icon name="plus" size={18} /></button></div>
-        {customer?.receivable > 0 && <p className="cart-debt">Đang nợ {fmtMoney(customer.receivable)}{customer.overdue > 0 && `, quá hạn ${fmtMoney(customer.overdue)}`}</p>}
         <ul className="cart-lines">{lines.map((l) => { const over = l.item && !config.allowNegativeStock && Number(l.qty) > l.item.qty; return <li key={l.item_id}>
           <div className="cart-line"><button className="cart-name" aria-expanded={editing === l.item_id} onClick={() => setEditing(editing === l.item_id ? '' : l.item_id)}><span>{l.item?.name}</span>
             <small>{fmtMoney(l.unit_price)}{Number(l.discount_pct) > 0 && ` −${fmtQty(Number(l.discount_pct))}%`}{over && <em> · chỉ còn {fmtQty(l.item.qty)}</em>}</small></button>
@@ -150,6 +146,10 @@ export default function Pos({ config, toast }) {
           {editing === l.item_id && <div className="cart-edit"><label>Đơn giá<MoneyInput value={l.unit_price} onChange={(v) => setLine(l.item_id, { unit_price: v })} /></label>
             <label>Chiết khấu %<input type="number" min="0" max="100" step="0.5" value={l.discount_pct} onChange={(e) => setLine(l.item_id, { discount_pct: e.target.value })} /></label><button className="button danger" onClick={() => remove(l.item_id)}>Bỏ món</button></div>}</li>; })}</ul>
         {!lines.length && <div className="cart-empty"><Icon name="cart" size={34} /><p>Chọn hàng để bắt đầu</p></div>}
+        <div className="cart-customer"><Icon name="person" /><Combo label={config.labels.customer} value={bill.customer_id} placeholder={walkIn ? walkIn.name : 'Chọn khách'} onPick={setCustomer}
+          options={[...(walkIn ? [{ id: '', label: walkIn.name, sub: '' }] : []), ...(customers ?? []).filter((c) => c.active && c.id !== walkIn?.id).map((c) => ({ id: c.id, label: c.name, sub: c.phone }))]} />
+          <button className="icon-btn" aria-label="Thêm khách hàng" onClick={() => setAdding(true)}><Icon name="plus" size={18} /></button></div>
+        {customer?.receivable > 0 && <p className="cart-debt">Đang nợ {fmtMoney(customer.receivable)}{customer.overdue > 0 && `, quá hạn ${fmtMoney(customer.overdue)}`}</p>}
         <footer className="cart-foot">
           <div><span>Tiền hàng <span className="muted">({fmtQty(count)})</span></span><span>{fmtMoney(subtotal)}</span></div>
           <div><label htmlFor="pos-discount">Giảm giá</label><MoneyInput id="pos-discount" placeholder="0" value={bill.discount} onChange={(v) => patch(() => ({ discount: v }))} /></div>

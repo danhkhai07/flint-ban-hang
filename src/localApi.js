@@ -6,7 +6,7 @@ import config from '../banhang.config.json';
 import seed from '../seed/demo.json';
 import { createSales, HttpError } from '../sales.js';
 
-const STORE = 'flint-ban-hang:v1:' + config.brand.name;
+const STORE = 'flint-ban-hang:v2:' + config.brand.name;
 
 function idb(mode, fn) {
   return new Promise((resolve, reject) => {

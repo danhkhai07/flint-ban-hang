@@ -13,7 +13,7 @@ const demoEnabled = Boolean(config.demo?.enabled) && process.env.BANHANG_DEMO !=
 
 const db = new DatabaseSync(process.env.BANHANG_DB ?? 'banhang.sqlite');
 const seed = config.demo?.seed ? JSON.parse(readFileSync(new URL(config.demo.seed, root))) : null;
-const engine = createSales({ db, config, seed, demoEnabled });
+const engine = createSales({ db, config, seed, demoEnabled, imageUrls: true });
 const { one, run } = engine;
 
 // ---------- http ----------
@@ -56,6 +56,13 @@ async function api(req, res, path, params) {
   if (method !== 'GET') {
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, 'Yêu cầu không hợp lệ.');
+  }
+  const picture = method === 'GET' && /^\/api\/items\/([\w-]+)\/image$/.exec(path);
+  if (picture) {
+    const [, type, data] = /^data:(image\/\w+);base64,(.+)$/.exec(one('SELECT data FROM item_images WHERE item_id=?', picture[1])?.data ?? '') ?? [];
+    if (!data) throw new HttpError(404, 'Không tìm thấy.');
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable'); // the URL carries a version
+    return reply(res, 200, Buffer.from(data, 'base64'), type);
   }
   const body = ['POST', 'PUT'].includes(method) ? await readBody(req) : null;
   const out = engine.handle(method, path, params, body);

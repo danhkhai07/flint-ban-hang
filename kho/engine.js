@@ -500,5 +500,5 @@ function seedDemo() {
   }
   throw new HttpError(404, 'Không tìm thấy.');
   }
-  return { handle, one, all, run, tx, seedDemo, seeded, writeDocument, completeDocument, cancelDocument, listWarehouses, stock };
+  return { handle, one, all, run, tx, seedDemo, seeded, writeDocument, completeDocument, cancelDocument, listWarehouses, stock, move, receiveCost };
 }

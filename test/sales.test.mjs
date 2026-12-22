@@ -154,3 +154,76 @@ test('supplier payment works', () => {
   const s = shop(); s.post(`/api/suppliers/${s.sup}/payments`, { amount: 100 });
   assert.equal(s.get('/api/suppliers')[0].payable, 1000);
 });
+
+test('partial returns restock, lower the debt, refund the rest and add up', () => {
+  const s = shop();
+  // 500 goods, 100 off, 10% VAT, 20 delivery: 460, of which 440 can come back
+  const o = s.order({ action: 'deliver', discount: 100, tax_rate: 10, fee: 20, pay: { amount: 400 } });
+  const back = (lines, more) => s.post('/api/returns', { order_id: o.id, reason: 'Lỗi', lines, ...more });
+  const a = back([{ item_id: s.A, qty: 1 }], { refund: { method: 'Tiền mặt' } }); // 88: 60 off the debt, 28 back in cash
+  assert.equal(a.total, 88); assert.equal(a.debt_offset, 60); assert.equal(a.refunded, 28); assert.equal(a.pending, 0);
+  assert.equal(s.stock(s.A), 7); assert.equal(s.account().receivable, 0);
+  fails(() => back([{ item_id: s.A, qty: 4 }]), /chỉ còn 3/); fails(() => back([]), /Chọn hàng/); fails(() => back([{ item_id: s.A, qty: 1 }], { reason: '' }), /lý do/);
+  fails(() => back([{ item_id: s.A, qty: 1 }], { deduction: 10 }), /lý do khấu trừ/); fails(() => back([{ item_id: s.A, qty: 1 }], { deduction: 89, deduction_note: 'x' }), /lớn hơn/);
+  const b = back([{ item_id: s.B, qty: 10 }], { deduction: 8, deduction_note: 'Móp hộp' }); // 88 - 8, refunded later
+  assert.equal(b.total, 80); assert.equal(b.pending, 80); assert.equal(s.account().credit, 80);
+  s.post('/api/receipts', { kind: 'refund', customer_id: s.customer, return_id: b.id, amount: 30 });
+  assert.equal(s.get('/api/returns/' + b.id).pending, 50); fails(() => s.post('/api/receipts', { kind: 'refund', customer_id: s.customer, return_id: b.id, amount: 51 }), /chỉ còn phải hoàn 50/);
+  const c = back([{ item_id: s.A, qty: 3 }]); assert.equal(a.goods + b.goods + c.goods, 440);
+  const now = s.get('/api/orders/' + o.id); assert.equal(now.returned, 'all'); assert.equal(now.remaining, 0); assert.equal(now.revenue, 420 - 400 + 8); assert.equal(now.cost, 0);
+  assert.equal(s.stock(s.A), 10); assert.equal(s.stock(s.B), 100);
+  assert.equal(s.account().statement[0].balance, s.account().receivable); assert.equal(s.account().receivable, -(50 + 264));
+  assert.equal(s.get('/api/items/' + s.A).ledger[0].number, c.number);
+  fails(() => s.post(`/api/orders/${o.id}/cancel`), /phiếu trả hàng/); fails(() => s.post(`/api/documents/${o.deliveries[0].id}/cancel`), /phiếu trả hàng/);
+});
+
+test('cancelling a return takes the goods and the refund back', () => {
+  const s = shop();
+  const o = s.order({ action: 'deliver', pay: { amount: 500 } });
+  const r = s.post('/api/returns', { order_id: o.id, reason: 'x', lines: [{ item_id: s.A, qty: 2 }], refund: { method: 'Tiền mặt' } });
+  assert.equal(r.refunded, 200); assert.equal(s.account().receivable, 0);
+  s.post(`/api/returns/${r.id}/cancel`);
+  assert.equal(s.stock(s.A), 6); assert.equal(s.account().receivable, 0); assert.equal(s.get('/api/orders/' + o.id).payment, 'paid'); assert.equal(s.get('/api/receipts').refunded, 0);
+  fails(() => s.post(`/api/returns/${r.id}/cancel`), /đã hủy/);
+});
+
+test('a return on an unpaid deposit order never refunds more than was paid', () => {
+  const s = shop();
+  const o = s.order({ action: 'confirm', pay: { amount: 100 } });
+  s.post(`/api/orders/${o.id}/deliver`, { lines: [{ item_id: s.A, qty: 2 }] });
+  const r = s.post('/api/returns', { order_id: o.id, reason: 'x', lines: [{ item_id: s.A, qty: 2 }], refund: { method: 'Tiền mặt' } });
+  assert.equal(r.debt_offset, 200); assert.equal(r.refunded, 0); assert.equal(s.account().deposits, 100);
+});
+
+test('shipment with cash on delivery, and goods that come back', () => {
+  const s = shop(); const to = { recipient: 'A', phone: '1', address: 'x' };
+  const o = s.order({ action: 'deliver', ship: { ...to, cod: 500 } });
+  let h = o.shipments[0]; assert.equal(h.cod_pending, 500);
+  fails(() => s.post(`/api/shipments/${h.id}/cod`), /không có tiền/); fails(() => s.post(`/api/shipments/${h.id}/status`, { status: 'returned' }), /Không chuyển/);
+  s.post(`/api/shipments/${h.id}/status`, { status: 'shipping' }); s.post(`/api/shipments/${h.id}/status`, { status: 'delivered' });
+  h = s.post(`/api/shipments/${h.id}/cod`, { method: 'Chuyển khoản' }); assert.equal(h.cod_pending, 0); assert.equal(s.get('/api/orders/' + o.id).payment, 'paid');
+  fails(() => s.post('/api/shipments', { order_id: o.id, ...to }), /Không còn đợt/);
+  fails(() => s.order({ action: 'deliver', ship: { ...to, cod: 501 } }), /lớn hơn/); assert.equal(s.stock(s.A), 6);
+  const p = s.order({ action: 'deliver', ship: to }); const id = p.shipments[0].id;
+  for (const status of ['shipping', 'failed', 'returned']) s.post(`/api/shipments/${id}/status`, { status });
+  assert.equal(s.get('/api/orders/' + p.id).returned, 'all'); assert.equal(s.stock(s.A), 6); assert.equal(s.account().receivable, 0);
+});
+
+test('price books, line notes, picking and taking over a confirmed order', () => {
+  const s = shop();
+  const id = s.post('/api/price-books', { name: 'Sỉ', percent: -10, customers: [s.customer], prices: { [s.A]: 77 } }).id;
+  let [book] = s.get('/api/price-books'); assert.equal(book.prices[s.A], 77); assert.equal(book.running, true); assert.deepEqual(book.customers, [s.customer]);
+  s.put('/api/price-books/' + id, { ...book, ends: '2020-01-01' }); assert.equal(s.get('/api/price-books')[0].running, false);
+  const o = s.order({ action: 'confirm', pay: { amount: 100 }, lines: [{ item_id: s.A, qty: 2, unit_price: 77, note: 'gói quà' }] });
+  assert.equal(o.lines[0].note, 'gói quà'); assert.equal(s.post(`/api/orders/${o.id}/pick`, { state: 'picked' }).picking, 'picked');
+  const sold = s.put('/api/orders/' + o.id, { ...o, action: 'deliver', pay: { amount: 54 } });
+  assert.equal(sold.stage, 'delivered'); assert.equal(sold.payment, 'paid'); assert.equal(sold.number, o.number);
+  fails(() => s.put('/api/orders/' + o.id, { ...o, action: 'deliver' }), /đã xuất kho/);
+});
+
+test('product pictures', () => {
+  const s = shop(); const data = 'data:image/png;base64,iVBORw0KGgo=';
+  s.put(`/api/items/${s.A}/image`, { data }); assert.equal(s.get('/api/sales/stock').find((r) => r.id === s.A).image, data);
+  fails(() => s.put(`/api/items/${s.A}/image`, { data: 'data:image/svg+xml;base64,AAAA' }), /PNG/);
+  s.put(`/api/items/${s.A}/image`, { data: '' }); assert.equal(s.get('/api/items/' + s.A).image, '');
+});

@@ -2,5 +2,8 @@ node_modules
 dist
 *.sqlite
 *.sqlite-*
+*.sqlite.*
 dist-static
 .wrangler
+.env
+backups

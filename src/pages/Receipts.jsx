@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, fmtDateTime, moneyWords, useLocation, navigate, toLocalInput } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, FilterBar, Combo, More, dateRange } from '../ui.jsx';
 import { CompanyHead } from '../print.jsx';
 
 const KIND = { collect: 'Phiếu thu', refund: 'Phiếu chi hoàn tiền' };
@@ -68,7 +68,8 @@ export default function Receipts({ config, toast }) {
   const { data: customers } = useApi('/api/customers');
   const [from, to] = dateRange(f.time);
   const params = new URLSearchParams(Object.entries({ q, from, to, kind: f.kind, method: f.method, status: f.status, customer: f.customer }).filter(([, v]) => v));
-  const { data, error, reload } = useApi('/api/receipts?' + params);
+  const [limit, setLimit] = useState(100); useEffect(() => setLimit(100), [String(params)]);
+  const { data, error, reload } = useApi(`/api/receipts?${params}&limit=${limit}`);
   return <>
     <PageHead title="Thu tiền và công nợ">
       <button className="button primary" onClick={() => setAdding(true)}>Thu tiền khách</button></PageHead>
@@ -87,7 +88,7 @@ export default function Receipts({ config, toast }) {
         <td>{r.customer_name}{r.note && <small className="clip">{r.note}</small>}</td><td>{r.order_number ?? r.return_number ?? 'Công nợ chung'}</td><td>{r.method}</td>
         <td className={'num ' + (r.cancelled ? 'muted' : r.kind === 'refund' ? 'text-danger' : '')}><b>{r.kind === 'refund' ? '−' : ''}{fmtMoney(r.amount)}</b></td></tr>)}</tbody>
       {data?.count > 0 && <tfoot><tr><td colSpan={4}>{data.count} phiếu{data.refunded > 0 && <span className="muted"> · đã hoàn lại {fmtMoney(data.refunded)}</span>}</td><td className="num">{fmtMoney(data.collected)}</td></tr></tfoot>}</table>
-      {data && !data.count && <Empty>Không có phiếu nào phù hợp.</Empty>}</div>
+      {data && !data.count && <Empty>Không có phiếu nào phù hợp.</Empty>}<More shown={data?.rows.length} count={data?.count} onMore={() => setLimit(limit + 200)} /></div>
     {open && <ReceiptDetail id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/thu-tien'); }} />}
     {adding && <ReceiptForm config={config} onClose={() => setAdding(false)} onSaved={(r) => { setAdding(false); reload(); toast(`Đã lưu ${r.number}.`); }} />}
   </>;

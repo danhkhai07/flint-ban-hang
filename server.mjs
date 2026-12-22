@@ -1,112 +1,13 @@
-// Flint Bán hàng: one-file API + static server. Node >= 22 (node:sqlite), no runtime dependencies.
+// Runs the module on its own. Settings come from the environment or from a .env file, see .env.example.
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { createSales, HttpError } from './sales.js';
-import { DatabaseSync } from 'node:sqlite';
+import { createModule } from './module.mjs';
 
-const root = new URL('./', import.meta.url);
-const config = JSON.parse(readFileSync(new URL(process.env.BANHANG_CONFIG ?? 'banhang.config.json', root)));
-const [salt, verifier] = (process.env.BANHANG_PASSWORD_VERIFIER ?? '').split(':');
-const authEnabled = Boolean(salt && verifier);
-const demoEnabled = Boolean(config.demo?.enabled) && process.env.BANHANG_DEMO !== '0';
+const env = process.env; const host = env.HOST ?? '127.0.0.1'; const port = Number(env.PORT ?? 5241); const base = env.BANHANG_BASE ?? '';
+const sales = createModule({ db: env.BANHANG_DB ?? 'banhang.sqlite', config: env.BANHANG_CONFIG ?? 'banhang.config.json', ...(env.BANHANG_DEMO !== undefined && { demo: env.BANHANG_DEMO !== '0' }), base,
+  backups: env.BANHANG_BACKUPS === 'off' ? false : { dir: env.BANHANG_BACKUPS || undefined, keep: Number(env.BANHANG_BACKUP_KEEP ?? 14) }, trustProxy: env.BANHANG_TRUST_PROXY === '1', frameAncestors: env.BANHANG_FRAME_ANCESTORS || "'self'" });
 
-const db = new DatabaseSync(process.env.BANHANG_DB ?? 'banhang.sqlite');
-const seed = config.demo?.seed ? JSON.parse(readFileSync(new URL(config.demo.seed, root))) : null;
-const engine = createSales({ db, config, seed, demoEnabled, imageUrls: true });
-const { one, run } = engine;
-
-// ---------- http ----------
-const cookieName = 'flint_banhang';
-const digest = (t) => createHash('sha256').update(t).digest('hex');
-function signedIn(req) {
-  if (!authEnabled) return true;
-  const token = (req.headers.cookie ?? '').split(';').map((p) => p.trim()).find((p) => p.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-  return Boolean(token && one('SELECT 1 FROM sessions WHERE digest=? AND expires>?', digest(token), Date.now()));
-}
-
-function reply(res, status, body, type = 'application/json; charset=utf-8') {
-  res.writeHead(status, { 'Content-Type': type });
-  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
-}
-async function readBody(req) {
-  const chunks = []; let size = 0;
-  for await (const c of req) { size += c.length; if (size > 512_000) throw new HttpError(413, 'Nội dung quá lớn.'); chunks.push(c); }
-  if (!size) return {};
-  try { const v = JSON.parse(Buffer.concat(chunks)); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* fallthrough */ }
-  throw new HttpError(400, 'Dữ liệu gửi lên không hợp lệ.');
-}
-
-async function api(req, res, path, params) {
-  const method = req.method;
-  if (path === '/api/config' && method === 'GET') {
-    return reply(res, 200, { ...config, demo: { enabled: demoEnabled }, auth: { enabled: authEnabled, signedIn: signedIn(req) } });
-  }
-  if (path === '/api/login' && method === 'POST') {
-    const { password } = await readBody(req);
-    if (!authEnabled) return reply(res, 200, { ok: true });
-    const ok = typeof password === 'string' && password.length < 512 && timingSafeEqual(scryptSync(password, salt, 32), Buffer.from(verifier, 'hex'));
-    if (!ok) throw new HttpError(401, 'Mật khẩu không đúng.');
-    const token = randomBytes(32).toString('hex');
-    run('INSERT INTO sessions VALUES (?,?)', digest(token), Date.now() + 7 * 864e5);
-    res.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`);
-    return reply(res, 200, { ok: true });
-  }
-  if (!signedIn(req)) throw new HttpError(401, 'Đăng nhập để tiếp tục.');
-  if (method !== 'GET') {
-    const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, 'Yêu cầu không hợp lệ.');
-  }
-  const picture = method === 'GET' && /^\/api\/items\/([\w-]+)\/image$/.exec(path);
-  if (picture) {
-    const [, type, data] = /^data:(image\/\w+);base64,(.+)$/.exec(one('SELECT data FROM item_images WHERE item_id=?', picture[1])?.data ?? '') ?? [];
-    if (!data) throw new HttpError(404, 'Không tìm thấy.');
-    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable'); // the URL carries a version
-    return reply(res, 200, Buffer.from(data, 'base64'), type);
-  }
-  const body = ['POST', 'PUT'].includes(method) ? await readBody(req) : null;
-  const out = engine.handle(method, path, params, body);
-  if (out.type?.startsWith('text/csv')) res.setHeader('Content-Disposition', 'attachment; filename="' + path.split('/').at(-1) + '"');
-  return reply(res, out.status, out.body, out.type);
-}
-
-// static
-const dist = new URL('./dist/', root);
-const types = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', png: 'image/png', ico: 'image/x-icon', webmanifest: 'application/manifest+json' };
-const assets = new Map();
-function loadAssets(dir = dist, prefix = '/') {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) loadAssets(new URL(entry.name + '/', dir), prefix + entry.name + '/');
-    else if (types[entry.name.split('.').at(-1)]) assets.set(prefix + entry.name, { type: types[entry.name.split('.').at(-1)], body: readFileSync(new URL(entry.name, dir)) });
-  }
-}
-loadAssets();
-const html = existsSync(new URL('index.html', dist)) ? readFileSync(new URL('index.html', dist)) : 'Chạy npm run build trước.';
-const csp = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors " + (process.env.BANHANG_FRAME_ANCESTORS ?? "'self'");
-
-createServer(async (req, res) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', csp);
-  try {
-    const url = new URL(req.url, 'http://localhost');
-    if (url.pathname.startsWith('/api/')) {
-      res.setHeader('Cache-Control', 'no-store');
-      return await api(req, res, url.pathname, url.searchParams);
-    }
-    const asset = assets.get(url.pathname);
-    if (asset && url.pathname !== '/index.html') {
-      res.setHeader('Cache-Control', url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
-      return reply(res, 200, asset.body, asset.type);
-    }
-    res.setHeader('Cache-Control', 'no-cache');
-    return reply(res, 200, html, 'text/html; charset=utf-8');
-  } catch (error) {
-    if (error instanceof HttpError) return reply(res, error.status, { error: error.message });
-    console.error(error);
-    return reply(res, 500, { error: 'Có lỗi xảy ra, hãy thử lại.' });
-  }
-}).listen(Number(process.env.PORT ?? 5241), process.env.HOST ?? '127.0.0.1', () => {
-  console.log(`Flint Bán hàng on http://${process.env.HOST ?? '127.0.0.1'}:${process.env.PORT ?? 5241}`);
+const server = createServer(sales.handler).listen(port, host, () => {
+  console.log(`Flint Bán hàng: http://${host}:${port}${base}/`);
+  if (sales.setupCode()) console.log(`Lần đầu chạy. Mở trang trên và nhập mã thiết lập: ${sales.setupCode()}`);
 });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { server.close(() => { sales.close(); process.exit(0); }); server.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref(); });

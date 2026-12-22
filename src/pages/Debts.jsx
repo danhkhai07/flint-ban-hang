@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useApi, fmtMoney, normalize, downloadCsv } from '../lib.js';
+import { can, useApi, fmtMoney, normalize, downloadCsv } from '../lib.js';
 import { PageHead, Badge, Empty, FilterBar } from '../ui.jsx';
 import { CustomerDetail } from './Customers.jsx';
 import { ReceiptForm } from './Receipts.jsx';
@@ -23,7 +23,7 @@ export default function Debts({ config, toast }) {
   const aging = Object.fromEntries(BUCKETS.map(([k]) => [k, total((c) => c.aging[k])]));
   return <>
     <PageHead title="Thu tiền và công nợ">
-      <button className="button" onClick={() => downloadCsv('/api/debts.csv', 'cong-no-khach.csv')}>Xuất Excel</button><button className="button primary" onClick={() => setPay('any')}>Thu tiền khách</button></PageHead>
+      {can('reports') && <button className="button" onClick={() => downloadCsv('/api/debts.csv', 'cong-no-khach.csv')}>Xuất Excel</button>}<button className="button primary" onClick={() => setPay('any')}>Thu tiền khách</button></PageHead>
     
     {data && <section className="card debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => c.receivable))}<small> {config.currency.symbol}</small></strong>{total(prepaid) > 0 && <small>đã trừ {fmtMoney(total(prepaid))} khách trả trước</small>}</div>
       <div className="debt-ages"><AgeBar aging={aging} /><dl>{BUCKETS.map(([k, l]) => <div key={k}><dt><i className={'age-' + k} />{l}</dt><dd>{fmtMoney(aging[k])}</dd></div>)}</dl></div></section>}

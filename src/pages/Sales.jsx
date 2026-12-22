@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { api, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, FilterBar, Combo, Menu, Tabs, Photo, dateRange, ymd } from '../ui.jsx';
+import { api, can, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, FilterBar, Combo, Menu, Tabs, Photo, dateRange, ymd, More } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 import { PrintDoc, PickSlip, Till, usePrint } from '../print.jsx';
 import { ShipmentForm } from './Shipments.jsx';
@@ -144,7 +144,8 @@ export function SalesList({ kind, config, toast }) {
   const { data: customers } = useApi('/api/customers'); const { data: warehouses } = useApi('/api/warehouses');
   const [from, to] = dateRange(f.time);
   const params = new URLSearchParams(Object.entries({ ...f, time: '', stage, q, from, to }).filter(([, v]) => v)).toString();
-  const { data, error, reload } = useApi(`/api/${kind}s?${params}`);
+  const [limit, setLimit] = useState(100); useEffect(() => setLimit(100), [params]);
+  const { data, error, reload } = useApi(`/api/${kind}s?${params}&limit=${limit}`);
   const n = data?.stages ?? {}; const counts = { '': n.all, open: (n.confirmed ?? 0) + (n.partial ?? 0) };
   const fields = [
     { key: 'time', label: 'Thời gian', type: 'daterange' },
@@ -156,8 +157,8 @@ export function SalesList({ kind, config, toast }) {
   ];
   return <>
     <PageHead title={label}>
-      {isOrder && <button className="button" onClick={() => downloadCsv('/api/orders.csv?' + params, 'don-hang.csv')}>Xuất Excel</button>}
-      <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link></PageHead>
+      {isOrder && can('reports') && <button className="button" onClick={() => downloadCsv('/api/orders.csv?' + params, 'don-hang.csv')}>Xuất Excel</button>}
+      {can('sell') && <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link>}</PageHead>
     <Tabs label="Trạng thái" value={stage} onChange={setStage} tabs={TABS[kind].map(([k, l]) => [k, l, data ? counts[k] ?? n[k] ?? 0 : undefined])} />
     <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số, khách, SĐT, ghi chú" values={f} onChange={setF} fields={fields} />
     {error && <p className="form-error">{error}</p>}
@@ -168,8 +169,8 @@ export function SalesList({ kind, config, toast }) {
         <td><Badge tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</Badge>{d.returned ? <Badge tone="amber">{d.returned === 'all' ? 'Đã trả hết' : 'Có trả hàng'}</Badge> : ['confirmed', 'partial'].includes(d.stage) && d.picking && <Badge>{PICKING[d.picking]}</Badge>}</td><td className="num"><b>{fmtMoney(d.total)}</b></td>
         {isOrder ? <td className="num paid-cell">{!['draft', 'cancelled'].includes(d.stage) && <>{pct === 100 ? <span className="muted">Đã thu đủ</span> : <span className={d.late_days ? 'text-danger' : ''}>Còn {fmtMoney(d.remaining)}{d.late_days > 0 && <small className="text-danger">trễ {d.late_days} ngày</small>}</span>}</>}</td> : <td className="num">{fmtDay(d.valid_until)}</td>}</tr>; })}</tbody>
       {data?.count > 0 && <tfoot><tr><td colSpan={3}>{data.count} {label.toLowerCase()}</td><td className="num">{fmtMoney(data.total)}</td><td className={isOrder ? '' : 'num'}>{isOrder && data.outstanding > 0 && `Khách còn nợ ${fmtMoney(data.outstanding)}`}</td></tr></tfoot>}</table>
-      {data && !data.count && <Empty>Không có {label.toLowerCase()} phù hợp. <Link to={BASE[kind] + '/moi'}>Tạo mới</Link></Empty>}
-      {data && data.count > data.rows.length && <p className="muted small" style={{ padding: 12 }}>Đang hiện {data.rows.length} dòng mới nhất, lọc thêm để xem phần còn lại.</p>}</div>
+      {data && !data.count && <Empty>Không có {label.toLowerCase()} phù hợp.</Empty>}
+      <More shown={data?.rows.length} count={data?.count} onMore={() => setLimit(limit + 200)} /></div>
     {open && <SalesDetail key={open} kind={kind} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate(BASE[kind]); }} />}
   </>;
 }
@@ -220,7 +221,7 @@ export function SalesForm({ kind, id, config, toast }) {
     setBusy(true); setError('');
     try {
       const { customer_id, address, term_days, warehouse_id, salesperson, channel, note, tax_rate, fee, expected_at, valid_until, occurred_at, book_id } = doc;
-      const out = await api(`/api/${kind}s${id ? '/' + id : ''}`, id ? 'PUT' : 'POST', { customer_id, address, term_days, warehouse_id, salesperson, channel, note, tax_rate, fee, expected_at, valid_until, discount, action, book_id: book_id ?? '',
+      const out = await api(`/api/${kind}s${id ? '/' + id : ''}`, id ? 'PUT' : 'POST', { customer_id, address, term_days, warehouse_id, salesperson, channel, note, tax_rate, fee, expected_at, valid_until, discount, action, book_id: book_id ?? '', ...(id && { rev: doc.rev }),
         occurred_at: new Date(occurred_at).toISOString(), ...(isOrder && action !== 'draft' && pay.amount > 0 && { pay }),
         lines: doc.lines.map(({ item_id, qty, unit_price, discount_pct, note }) => ({ item_id, qty, unit_price, discount_pct: Number(discount_pct) || 0, note: note ?? '' })) });
       toast({ draft: `Đã lưu nháp ${out.number}.`, send: `Đã lưu ${out.number}, trạng thái đã gửi.`, confirm: `${out.number} đã xác nhận, hàng được giữ cho khách.`, deliver: `${out.number} đã xuất kho, tồn kho và công nợ đã cập nhật.` }[action]);

@@ -1,0 +1,17 @@
+# Chép vào /etc/systemd/system/, sửa User và WorkingDirectory, rồi: systemctl enable --now banhang
+[Unit]
+Description=Ban hang
+After=network.target
+
+[Service]
+User=banhang
+WorkingDirectory=/opt/banhang
+ExecStart=/usr/bin/node --env-file-if-exists=.env server.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -4,9 +4,9 @@ import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import config from '../banhang.config.json';
 import seed from '../seed/demo.json';
-import { createSales, HttpError } from '../sales.js';
+import { createPlatform, HttpError } from '../platform.js';
 
-const STORE = 'flint-ban-hang:v2:' + config.brand.name;
+const STORE = 'flint-ban-hang:v4:' + config.brand.name;
 
 function idb(mode, fn) {
   return new Promise((resolve, reject) => {
@@ -38,24 +38,25 @@ function boot() {
     const SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const saved = await idb('readonly', (s) => s.get('main')).catch(() => null);
     const raw = saved ? new SQL.Database(new Uint8Array(saved)) : new SQL.Database();
-    const engine = createSales({ db: wrap(raw), config, seed, demoEnabled: Boolean(config.demo?.enabled) });
+    const app = createPlatform({ db: wrap(raw), config, seed, demoEnabled: Boolean(config.demo?.enabled) });
     const persist = () => idb('readwrite', (s) => s.put(raw.export(), 'main')).catch(() => {});
     if (!saved) await persist();
-    return { engine, persist };
+    return { app, persist };
   })();
   return ready;
 }
 
-export async function localCall(url, method = 'GET', data) {
-  const { pathname, searchParams } = new URL(url, 'http://local');
-  if (pathname === '/api/config') return { status: 200, body: { ...config, demo: { enabled: Boolean(config.demo?.enabled), local: true }, auth: { enabled: false, signedIn: true } } };
-  const { engine, persist } = await boot();
+const busy = { last: Promise.resolve() };
+export async function localCall(url, method = 'GET', data, { key = '', role = 'owner' } = {}) {
+  const { pathname, searchParams } = new URL(url, 'http://local'); const { app, persist } = await boot(); const user = app.demoUser(role);
+  if (pathname === '/api/config') return { status: 200, body: { ...app.publicConfig(user), demo: { enabled: true, local: true }, auth: { mode: 'demo', signedIn: true }, backups: false } };
   try {
-    const out = engine.handle(method, pathname, searchParams, data ?? {});
-    if (method !== 'GET') await persist();
-    return out;
+    const { approve = null, ...body } = data ?? {};
+    const out = app.handle({ method, path: pathname, params: searchParams, body, user, key, approve });
+    if (method !== 'GET') await (busy.last = busy.last.then(persist)); // one save at a time, the newest copy last
+    return structuredClone(out);
   } catch (error) {
-    if (error instanceof HttpError) return { status: error.status, body: { error: error.message } };
+    if (error instanceof HttpError) return { status: error.status, body: { error: error.message, ...(error.need && { need: error.need }) } };
     console.error(error);
     return { status: 500, body: { error: 'Có lỗi xảy ra, hãy thử lại.' } };
   }

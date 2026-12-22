@@ -6,6 +6,7 @@ import { createEngine, csvCell, HttpError } from './kho/engine.js';
 import { createExtras } from './sales-extra.js';
 
 const bad = (message) => new HttpError(400, message);
+const stale = () => new HttpError(409, 'Đơn vừa được người khác sửa. Tải lại rồi thử lại.');
 const missing = () => new HttpError(404, 'Không tìm thấy.');
 const ok = (status, body) => ({ status, body });
 const csv = (rows) => ({ status: 200, body: '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\n'), type: 'text/csv; charset=utf-8' });
@@ -20,6 +21,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   // Kho seeds its master data; stock documents are replayed below together with the orders, in date order.
   const kho = createEngine({ db, config, seed: seed && { ...seed, documents: [] }, demoEnabled });
   const { one, all, run, tx } = kho;
+  const scope = { shift: null }; // what the running request belongs to, set by platform.js
   const qtyScale = 10 ** (config.quantityDecimals ?? 0);
   const roundQty = (n) => Math.round(n * qtyScale) / qtyScale;
 
@@ -285,14 +287,18 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
 
   // ---------- quotes & orders ----------
   const quoteStage = (d) => ['draft', 'sent'].includes(d.status) && d.valid_until && d.valid_until < today() ? 'expired' : d.status;
+  // What a list needs to count, filter and colour an order, straight from the books in memory.
+  const facts = (d, o) => d.kind === 'quote' ? { stage: quoteStage(d), payment: '', late_days: 0, returned: '' } : { stage: o.stage, late_days: o.late_days ?? 0,
+    returned: !o.returns.length ? '' : [...o.delivered].every(([item, n]) => o.returned.get(item) >= n) ? 'all' : 'part',
+    payment: o.status === 'cancelled' ? '' : o.paid >= o.net ? 'paid' : o.paid > 0 ? 'partial' : 'unpaid' };
   function decorate(d, b) {
-    if (d.kind === 'quote') return { ...d, stage: quoteStage(d) };
-    const o = b.orders.get(d.id);
-    return { ...d, stage: o.stage, billed: o.billed, paid: o.paid, outstanding: o.outstanding, due: o.due, late_days: o.late_days ?? 0,
-      remaining: d.status === 'cancelled' ? 0 : Math.max(0, o.net - o.paid), revenue: o.revenue, cost: o.cost, returned_total: o.returned_total, net: o.net,
-      returned: !o.returns.length ? '' : [...o.delivered].every(([item, n]) => o.returned.get(item) >= n) ? 'all' : 'part',
-      payment: d.status === 'cancelled' ? '' : o.paid >= o.net ? 'paid' : o.paid > 0 ? 'partial' : 'unpaid' };
+    const o = b?.orders.get(d.id); if (d.kind === 'quote') return { ...d, stage: quoteStage(d) };
+    return { ...d, ...facts(d, o), billed: o.billed, paid: o.paid, outstanding: o.outstanding, due: o.due,
+      remaining: d.status === 'cancelled' ? 0 : Math.max(0, o.net - o.paid), revenue: o.revenue, cost: o.cost, returned_total: o.returned_total, net: o.net };
   }
+  const page = (params) => params.get('all') ? [0, Infinity] : [Math.max(0, Number(params.get('offset')) || 0), Math.min(2000, Number(params.get('limit')) || 500)];
+  const customerText = () => new Map(all('SELECT id,name,code,phone FROM customers').map((c) => [c.id, normalize(`${c.name} ${c.code} ${c.phone} ${c.phone.replace(/\s/g, '')}`)]));
+  // Two steps: a narrow pass over everything for counts and filters, then the full rows of the page that is shown.
   function listDocs(kind, params, b) {
     const where = ['s.kind=?']; const args = [kind];
     for (const [key, column] of [['customer', 'customer_id'], ['warehouse', 'warehouse_id'], ['salesperson', 'salesperson'], ['channel', 'channel']]) {
@@ -300,21 +306,26 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     }
     if (params.get('from')) { where.push('s.occurred_at>=?'); args.push(params.get('from')); }
     if (params.get('to')) { where.push('s.occurred_at<?'); args.push(params.get('to')); }
-    let rows = all(`SELECT s.*, c.name AS customer_name, c.code AS customer_code, c.phone AS customer_phone, w.name AS warehouse_name,
-        (SELECT count(*) FROM sales_lines l WHERE l.doc_id=s.id) AS line_count
-      FROM sales_docs s JOIN customers c ON c.id=s.customer_id LEFT JOIN warehouses w ON w.id=s.warehouse_id
-      WHERE ${where.join(' AND ')} ORDER BY s.occurred_at DESC, s.number DESC`, ...args);
     if (kind === 'order') b ??= books(params.get('customer') || undefined);
-    rows = rows.map((d) => decorate(d, b));
+    let rows = all(`SELECT s.id, s.kind, s.number, s.customer_id, s.status, s.valid_until, s.total, s.note FROM sales_docs s WHERE ${where.join(' AND ')} ORDER BY s.occurred_at DESC, s.number DESC`, ...args);
     const q = normalize(params.get('q')?.trim());
-    if (q) rows = rows.filter((d) => normalize(`${d.number} ${d.customer_name} ${d.customer_code} ${d.customer_phone.replace(/\s/g, '')} ${d.customer_phone} ${d.note}`).includes(q));
+    if (q) { const names = customerText(); rows = rows.filter((d) => normalize(d.number + ' ' + d.note).includes(q) || names.get(d.customer_id).includes(q)); }
+    for (const d of rows) { d.o = b?.orders.get(d.id); const f = facts(d, d.o); d.stage = f.stage; d.payment = f.payment; d.late_days = f.late_days; d.returned = f.returned; }
     const pay = params.get('payment');
     if (pay) rows = rows.filter((d) => pay === 'late' ? d.late_days > 0 : d.payment === pay);
-    const stages = rows.reduce((m, d) => { m[d.stage] = (m[d.stage] ?? 0) + 1; return m; }, { all: rows.length, returned: rows.filter((d) => d.returned).length }); // counts for the tabs
+    const stages = rows.reduce((m, d) => { m[d.stage] = (m[d.stage] ?? 0) + 1; if (d.returned) m.returned += 1; return m; }, { all: rows.length, returned: 0 }); // counts for the tabs
     const stage = params.get('stage');
-    if (stage) rows = rows.filter((d) => stage === 'open' ? ['confirmed', 'partial'].includes(d.stage) : stage === 'returned' ? d.returned : stage === 'returnable' ? d.billed + d.returned_total > 0 && d.returned !== 'all' : d.stage === stage);
+    if (stage) rows = rows.filter((d) => stage === 'open' ? ['confirmed', 'partial'].includes(d.stage) : stage === 'returned' ? d.returned : stage === 'returnable' ? d.o.billed + d.o.returned_total > 0 && d.returned !== 'all' : d.stage === stage);
     const live = rows.filter((d) => !['cancelled', 'rejected', 'draft'].includes(d.stage));
-    return { stages, count: rows.length, total: sum(live, (d) => d.net ?? d.total), outstanding: sum(live, (d) => d.outstanding ?? 0), rows: params.get('all') ? rows : rows.slice(0, 500) };
+    const [offset, limit] = page(params); const shown = rows.slice(offset, offset + limit).map((d) => d.id);
+    return { stages, count: rows.length, total: sum(live, (d) => d.o?.net ?? d.total), outstanding: sum(live, (d) => d.o?.outstanding ?? 0), rows: fullDocs(shown, b) };
+  }
+  function fullDocs(ids, b) {
+    const full = new Map(all(`SELECT s.*, c.name AS customer_name, c.code AS customer_code, c.phone AS customer_phone, w.name AS warehouse_name,
+        (SELECT count(*) FROM sales_lines l WHERE l.doc_id=s.id) AS line_count
+      FROM sales_docs s JOIN customers c ON c.id=s.customer_id LEFT JOIN warehouses w ON w.id=s.warehouse_id
+      WHERE s.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)).map((d) => [d.id, d]));
+    return ids.map((id) => decorate(full.get(id), b));
   }
 
   function reservedMap() {
@@ -357,6 +368,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   function writeDoc(kind, data, id) {
     const existing = id ? findDoc(kind, id) : null;
     if (existing && !(existing.status === 'draft' || (kind === 'quote' && existing.status === 'sent'))) throw bad(kind === 'quote' ? 'Báo giá đã chốt, không sửa được.' : 'Chỉ sửa được đơn nháp.');
+    if (existing && data.rev !== undefined && Number(data.rev) !== existing.rev) throw stale();
     const customer = one('SELECT id, active, term_days FROM customers WHERE id=?', data.customer_id);
     if (!customer) throw bad(`Chọn ${config.labels.customer.toLowerCase()}.`);
     if (!customer.active && existing?.customer_id !== customer.id) throw bad(`${config.labels.customer} đã ngừng giao dịch.`);
@@ -388,7 +400,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
       subtotal, discount, taxRate, tax, fee, subtotal - discount + tax + fee, str(data, 'book_id', { max: 60 })];
     const docId = id ?? crypto.randomUUID();
     if (existing) {
-      run('UPDATE sales_docs SET customer_id=?,warehouse_id=?,salesperson=?,channel=?,address=?,note=?,occurred_at=?,valid_until=?,expected_at=?,term_days=?,subtotal=?,discount=?,tax_rate=?,tax=?,fee=?,total=?,book_id=? WHERE id=?', ...values, docId);
+      run('UPDATE sales_docs SET customer_id=?,warehouse_id=?,salesperson=?,channel=?,address=?,note=?,occurred_at=?,valid_until=?,expected_at=?,term_days=?,subtotal=?,discount=?,tax_rate=?,tax=?,fee=?,total=?,book_id=?,rev=rev+1 WHERE id=?', ...values, docId);
       if (existing.customer_id !== customer.id && one('SELECT 1 FROM receipts WHERE order_id=? AND cancelled=0', docId)) throw bad('Đơn đã thu tiền, không đổi được khách.');
       run('DELETE FROM sales_lines WHERE doc_id=?', docId);
     } else {
@@ -398,7 +410,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     for (const l of lines) run('INSERT INTO sales_lines(doc_id,item_id,qty,unit_price,discount_pct,amount,note) VALUES (?,?,?,?,?,?,?)', docId, l.item_id, l.qty, l.unit_price, l.pct, l.amount, l.note);
     return docId;
   }
-  const setStatus = (id, status, reason = '') => run('UPDATE sales_docs SET status=?, reason=?, closed_at=? WHERE id=?', status, reason, ['cancelled', 'rejected', 'accepted'].includes(status) ? now() : null, id);
+  const setStatus = (id, status, reason = '') => run('UPDATE sales_docs SET status=?, reason=?, closed_at=?, rev=rev+1 WHERE id=?', status, reason, ['cancelled', 'rejected', 'accepted'].includes(status) ? now() : null, id);
 
   function confirmOrder(id) {
     if (findDoc('order', id).status !== 'draft') throw bad('Đơn đã được xử lý.');
@@ -455,14 +467,18 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   // Create/update + optional next steps in one transaction, so "confirm, deliver and collect" is all or nothing.
   function submitOrder(data, id) {
     // the till may take over a confirmed order that has not left the warehouse yet
-    if (id && ['confirm', 'deliver'].includes(data.action) && findDoc('order', id).status === 'confirmed') reopen(id);
+    if (id && ['confirm', 'deliver'].includes(data.action) && findDoc('order', id).status === 'confirmed') {
+      const { rev } = findDoc('order', id); reopen(id);
+      if (data.rev !== undefined && Number(data.rev) !== rev) throw stale();
+      data = { ...data, rev: undefined };
+    }
     const orderId = writeDoc('order', data, id);
     if (['confirm', 'deliver'].includes(data.action)) confirmOrder(orderId);
     const at = data.delivered_at || data.occurred_at; // the till can finish an older order today
     if (data.action === 'deliver') deliver(orderId, { occurred_at: at });
-    if (Number(data.pay?.amount) > 0) {
+    for (const pay of [data.pay ?? []].flat().filter((p) => Number(p?.amount) > 0)) { // one receipt per way of paying
       if (!['confirm', 'deliver'].includes(data.action)) throw bad('Xác nhận đơn trước khi thu tiền.');
-      writeReceipt({ ...data.pay, kind: 'collect', customer_id: data.customer_id, order_id: orderId, return_id: null, occurred_at: at });
+      writeReceipt({ ...pay, kind: 'collect', customer_id: data.customer_id, order_id: orderId, return_id: null, occurred_at: at });
     }
     if (data.ship) extras.writeShipment({ ...data.ship, order_id: orderId });
     return orderId;
@@ -597,8 +613,8 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
       returnId = r.id;
     } else if (kind === 'refund' && amount > credit) throw bad(`Khách chỉ còn dư ${credit.toLocaleString('vi-VN')} để hoàn.`);
     const id = crypto.randomUUID();
-    run('INSERT INTO receipts(id,number,kind,customer_id,order_id,return_id,amount,method,note,occurred_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, nextNumber('receipts', 'number', kind), kind, customer.id, orderId, returnId, amount,
-      pick(data.method, config.paymentMethods) || (config.paymentMethods?.[0] ?? ''), str(data, 'note', { max: 300, label: 'Ghi chú' }), parseTime(data.occurred_at), now());
+    run('INSERT INTO receipts(id,number,kind,customer_id,order_id,return_id,amount,method,note,occurred_at,created_at,shift_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', id, nextNumber('receipts', 'number', kind), kind, customer.id, orderId, returnId, amount,
+      pick(data.method, config.paymentMethods) || (config.paymentMethods?.[0] ?? ''), str(data, 'note', { max: 300, label: 'Ghi chú' }), parseTime(data.occurred_at), now(), scope.shift);
     return id;
   }
   const receiptSelect = `SELECT r.*, c.name AS customer_name, c.code AS customer_code, c.address AS customer_address, c.phone AS customer_phone, s.number AS order_number, t.number AS return_number
@@ -610,19 +626,22 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     if (params.get('status')) { where.push('r.cancelled=?'); args.push(params.get('status') === 'cancelled' ? 1 : 0); }
     if (params.get('from')) { where.push('r.occurred_at>=?'); args.push(params.get('from')); }
     if (params.get('to')) { where.push('r.occurred_at<?'); args.push(params.get('to')); }
-    let rows = all(`${receiptSelect} WHERE ${where.join(' AND ')} ORDER BY r.occurred_at DESC, r.number DESC`, ...args).map(receiptRow);
+    let rows = all(`SELECT r.id, r.number, r.kind, r.customer_id, r.amount, r.cancelled, r.note, s.number AS order_number, t.number AS return_number FROM receipts r LEFT JOIN sales_docs s ON s.id=r.order_id LEFT JOIN sales_returns t ON t.id=r.return_id WHERE ${where.join(' AND ')} ORDER BY r.occurred_at DESC, r.number DESC`, ...args);
     const q = normalize(params.get('q')?.trim());
-    if (q) rows = rows.filter((r) => normalize(`${r.number} ${r.customer_name} ${r.customer_code} ${r.order_number ?? ''} ${r.return_number ?? ''} ${r.note}`).includes(q));
+    if (q) { const names = customerText(); rows = rows.filter((r) => normalize(`${r.number} ${r.order_number ?? ''} ${r.return_number ?? ''} ${r.note}`).includes(q) || names.get(r.customer_id).includes(q)); }
+    const [offset, limit] = page(params); const shown = rows.slice(offset, offset + limit).map((r) => r.id);
+    const full = new Map(all(`${receiptSelect} WHERE r.id IN (SELECT value FROM json_each(?))`, JSON.stringify(shown)).map((r) => [r.id, receiptRow(r)]));
     const live = rows.filter((r) => !r.cancelled);
-    return { count: rows.length, collected: sum(live.filter((r) => r.kind === 'collect'), (r) => r.amount), refunded: sum(live.filter((r) => r.kind === 'refund'), (r) => r.amount), rows: rows.slice(0, 500) };
+    return { count: rows.length, collected: sum(live.filter((r) => r.kind === 'collect'), (r) => r.amount), refunded: sum(live.filter((r) => r.kind === 'refund'), (r) => r.amount), rows: shown.map((id) => full.get(id)) };
   }
 
   // ---------- overview ----------
   function overview() {
     const b = books(); const day = today(); const month = day.slice(0, 7);
     const lastMonth = addDays(month + '-01', -1).slice(0, 7); const dayOfMonth = day.slice(8);
-    const deliveries = [...b.orders.values()].flatMap((o) => [...o.deliveries, ...o.returns.map((r) => ({ ...r, revenue: -r.revenue, cost: -r.cost }))].map((d) => ({ ...d, day: dayKey(d.occurred_at), customer_id: o.customer_id })));
-    const money = all('SELECT kind, amount, occurred_at FROM receipts WHERE cancelled=0').map((r) => ({ day: dayKey(r.occurred_at), amount: r.kind === 'collect' ? r.amount : -r.amount }));
+    const recent = addDays(lastMonth + '-01', -1); // nothing before last month is shown here
+    const deliveries = [...b.orders.values()].flatMap((o) => [...o.deliveries, ...o.returns.map((r) => ({ ...r, revenue: -r.revenue, cost: -r.cost }))].filter((d) => d.occurred_at >= recent).map((d) => ({ ...d, day: dayKey(d.occurred_at), customer_id: o.customer_id })));
+    const money = all('SELECT kind, amount, occurred_at FROM receipts WHERE cancelled=0 AND occurred_at>=?', recent).map((r) => ({ day: dayKey(r.occurred_at), amount: r.kind === 'collect' ? r.amount : -r.amount }));
     const thisMonth = deliveries.filter((d) => d.day.startsWith(month));
     const samePeriod = deliveries.filter((d) => d.day.startsWith(lastMonth) && d.day.slice(8) <= dayOfMonth);
     const days = Array.from({ length: 30 }, (_, i) => addDays(day, i - 29));
@@ -636,16 +655,16 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
         SELECT dl.item_id, dl.qty FROM order_issues oi JOIN documents d ON d.id=oi.document_id JOIN document_lines dl ON dl.document_id=d.id WHERE d.status='completed' AND d.occurred_at>=?
         UNION ALL SELECT l.item_id, -l.qty FROM sales_return_lines l JOIN sales_returns r ON r.id=l.return_id WHERE r.cancelled=0 AND r.occurred_at>=?) m
       JOIN items i ON i.id=m.item_id GROUP BY i.id HAVING sum(m.qty)>0 ORDER BY sum(m.qty*i.price) DESC LIMIT 5`, from, from);
-    const orders = listDocs('order', new URLSearchParams({ all: '1' }), b).rows; const quotes = listDocs('quote', new URLSearchParams({ all: '1' })).rows;
+    const open = fullDocs([...b.orders.values()].filter((o) => ['confirmed', 'partial'].includes(o.stage)).map((o) => o.id), b); const quotes = all("SELECT status, valid_until, total FROM sales_docs WHERE kind='quote' AND status='sent'").map((d) => ({ ...d, stage: quoteStage(d) }));
     return {
-      revenue: sum(thisMonth, (d) => d.revenue), profit: sum(thisMonth, (d) => d.revenue - d.cost), revenue_before: sum(samePeriod, (d) => d.revenue),
+      unused: !one('SELECT 1 FROM sales_docs LIMIT 1'), has_items: Boolean(one('SELECT 1 FROM items LIMIT 1')), revenue: sum(thisMonth, (d) => d.revenue), profit: sum(thisMonth, (d) => d.revenue - d.cost), revenue_before: sum(samePeriod, (d) => d.revenue),
       collected: sum(money.filter((m) => m.day.startsWith(month)), (m) => m.amount),
       receivable: sum(customers, (c) => Math.max(0, c.receivable)), overdue: sum(customers, (c) => c.overdue),
-      to_deliver: orders.filter((o) => ['confirmed', 'partial'].includes(o.stage)).sort((x, y) => (x.expected_at || '9999').localeCompare(y.expected_at || '9999')),
+      to_deliver: open.sort((x, y) => (x.expected_at || '9999').localeCompare(y.expected_at || '9999')),
       shipping: extras.listShipments(new URLSearchParams({ state: 'open' })).rows.slice(0, 6), open_quotes: quotes.filter((d) => d.stage === 'sent').length, open_quotes_value: sum(quotes.filter((d) => d.stage === 'sent'), (d) => d.total),
       flows: days.map((d) => ({ day: d, revenue: revenue.get(d) ?? 0, collected: collected.get(d) ?? 0 })),
       late: customers.filter((c) => c.overdue > 0).sort((x, y) => y.overdue - x.overdue).slice(0, 6).map(({ id, name, overdue, late_days }) => ({ id, name, overdue, late_days })),
-      top_customers: topCustomers, top_items: topItems, recent: orders.slice(0, 6), today: day,
+      top_customers: topCustomers, top_items: topItems, recent: fullDocs(all("SELECT id FROM sales_docs WHERE kind='order' ORDER BY occurred_at DESC, number DESC LIMIT 6").map((d) => d.id), b), today: day,
     };
   }
 
@@ -733,7 +752,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
       const row = receiptRow(one(`${receiptSelect} WHERE r.id=?`, m[1]));
       if (!row) throw missing();
       if (!m[2] && method === 'GET') return ok(200, row);
-      if (m[2] && method === 'POST') { if (row.cancelled) throw bad('Phiếu đã hủy.'); run('UPDATE receipts SET cancelled=1 WHERE id=?', row.id); return ok(200, { ...row, cancelled: true }); }
+      if (m[2] && method === 'POST') { if (row.cancelled) throw bad('Phiếu đã hủy.'); tx(() => run('UPDATE receipts SET cancelled=1 WHERE id=?', row.id)); return ok(200, { ...row, cancelled: true }); }
     }
     if ((m = /^\/api\/(quote|order)s$/.exec(path))) {
       if (method === 'GET') return ok(200, listDocs(m[1], params));
@@ -782,5 +801,5 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
     if (method === 'GET' && (m = /^\/api\/documents\/([\w-]+)$/.exec(path))) out.body.order = one('SELECT s.id, s.number FROM order_issues oi JOIN sales_docs s ON s.id=oi.order_id WHERE oi.document_id=?', m[1]) ?? null;
     return out;
   }
-  return { handle, one, run, books };
+  return { handle, hooks: kho.hooks, scope, one, all, run, tx, books, kho, saveCustomer, nextNumber, customerRows, priceBooks: extras.listBooks, seeded: kho.seeded };
 }

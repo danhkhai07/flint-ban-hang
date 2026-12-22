@@ -1,0 +1,98 @@
+{
+  "brand": {
+    "name": "Flint Bán hàng",
+    "tagline": "Báo giá, đơn hàng, xuất kho, thu tiền và công nợ khách",
+    "accent": "#d2480f",
+    "logo": "/flint.svg"
+  },
+  "company": {
+    "name": "Công ty TNHH Vật tư Flint Demo",
+    "address": "128 Nguyễn Trãi, Thanh Xuân, Hà Nội",
+    "phone": "0900 000 000",
+    "taxCode": "0100000000",
+    "bank": "Ngân hàng Demo · 0000 0000 0000"
+  },
+  "labels": {
+    "item": "Hàng hóa",
+    "itemShort": "hàng",
+    "warehouse": "Kho",
+    "supplier": "Nhà cung cấp",
+    "customer": "Khách hàng",
+    "quote": "Báo giá",
+    "order": "Đơn hàng",
+    "invoice": "Hóa đơn",
+    "return": "Trả hàng",
+    "shipment": "Giao hàng",
+    "priceBook": "Bảng giá",
+    "fee": "Phí giao hàng"
+  },
+  "currency": {
+    "code": "VND",
+    "symbol": "₫",
+    "decimals": 0
+  },
+  "quantityDecimals": 2,
+  "utcOffsetMinutes": 420,
+  "units": ["Cái", "Chiếc", "Bộ", "Hộp", "Thùng", "Kg", "Lít", "Mét", "Cuộn", "Bao"],
+  "numbering": {
+    "quote": "BG",
+    "order": "DH",
+    "collect": "PT",
+    "refund": "PC",
+    "return": "TR",
+    "shipment": "VD",
+    "customer": "KH",
+    "receipt": "PN",
+    "issue": "PX",
+    "transfer": "CK",
+    "count": "KK",
+    "supplier_return": "TH",
+    "item": "HH",
+    "supplier": "NCC",
+    "warehouse": "K",
+    "shift": "CA"
+  },
+  "customerGroups": [
+    { "id": "retail", "label": "Khách lẻ", "discount": 0 },
+    { "id": "contractor", "label": "Thầu công trình", "discount": 3 },
+    { "id": "dealer", "label": "Đại lý", "discount": 7 }
+  ],
+  "walkInCustomer": "KH0007",
+  "categoryIcons": { "Điện": "bolt", "Nước": "drop", "Sơn": "paint", "Dụng cụ": "wrench", "Vật tư phụ": "box" },
+  "salespeople": ["Minh Anh", "Quốc Bảo", "Thu Hà"],
+  "channels": ["Cửa hàng", "Điện thoại", "Zalo", "Facebook"],
+  "returnReasons": ["Hàng lỗi", "Giao nhầm hàng", "Khách mua thừa", "Khách đổi ý"],
+  "failedDeliveryReason": "Giao không thành công",
+  "carriers": ["Tự giao", "GHTK", "GHN", "Viettel Post", "Chành xe"],
+  "priceRounding": 100,
+  "taxRates": [0, 5, 8, 10],
+  "defaultTaxRate": 0,
+  "defaultTermDays": 0,
+  "quoteValidDays": 7,
+  "quoteTerms": "Giá áp dụng cho số lượng nêu trên. Giao hàng trong 2 ngày làm việc kể từ khi xác nhận.",
+  "creditLimit": "warn",
+  "showProfit": true,
+  "warehousePages": true,
+  "saleIssueReason": "sale",
+  "issueReasons": [
+    { "id": "sale", "label": "Xuất bán" },
+    { "id": "internal", "label": "Xuất dùng nội bộ" },
+    { "id": "production", "label": "Xuất sản xuất / công trình" },
+    { "id": "damage", "label": "Xuất hủy" },
+    { "id": "other", "label": "Khác" }
+  ],
+  "paymentMethods": ["Tiền mặt", "Chuyển khoản", "Quẹt thẻ"],
+  "transferMethod": "Chuyển khoản",
+  "transfer": { "bin": "970436", "account": "0000000000", "name": "FLINT DEMO" },
+  "shifts": "optional",
+  "itemFields": [
+    { "id": "brand", "label": "Thương hiệu" },
+    { "id": "spec", "label": "Quy cách" }
+  ],
+  "allowNegativeStock": false,
+  "demo": {
+    "enabled": true,
+    "seed": "seed/demo.json",
+    "users": [["chu", "Anh Dũng", "owner"], ["quanly", "Minh Anh", "manager"], ["thungan", "Thu Hà", "cashier"], ["thukho", "Quốc Bảo", "stock"]]
+  }
+}

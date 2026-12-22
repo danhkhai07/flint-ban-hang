@@ -1,42 +1,63 @@
 import React, { useState } from 'react';
-import { api } from '../lib.js';
-import { PageHead } from '../ui.jsx';
+import { api, asset, BASE, useApi, fmtDateTime, uid } from '../lib.js';
+import { PageHead, Field, MoneyInput } from '../ui.jsx';
+import { BANKS } from '../transfer.js';
 
-const Fact = ({ label, children, wide }) => <div className={wide ? 'wide' : ''}><dt>{label}</dt><dd>{children}</dd></div>;
+function Words({ label, value, onChange, hint }) {
+  const [text, setText] = useState('');
+  const add = () => { const more = text.split(',').map((x) => x.trim()).filter((x) => x && !value.includes(x)); if (more.length) onChange([...value, ...more]); setText(''); };
+  return <div className="field wide"><span>{label}</span><div className="words">{value.map((v) => <span key={v}>{v}<button type="button" aria-label={'Bỏ ' + v} onClick={() => onChange(value.filter((x) => x !== v))}>✕</button></span>)}
+    <input value={text} placeholder="Thêm…" aria-label={'Thêm ' + label} maxLength={60} onChange={(e) => setText(e.target.value)} onBlur={add} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } }} /></div>{hint && <small className="muted">{hint}</small>}</div>;
+}
+async function logoFile(file) {
+  if (file.type === 'image/svg+xml') { const text = await file.text(); return 'data:image/svg+xml;base64,' + btoa(String.fromCharCode(...new TextEncoder().encode(text))); }
+  const b = await createImageBitmap(file); const s = Math.min(1, 480 / Math.max(b.width, b.height)); const c = Object.assign(document.createElement('canvas'), { width: Math.round(b.width * s), height: Math.round(b.height * s) }); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/png');
+}
+function Section({ title, keys, config, onSaved, toast, children }) {
+  const [draft, setDraft] = useState({}); const [busy, setBusy] = useState(false); const form = { ...config, ...draft };
+  const set = (k, v) => setDraft((d) => ({ ...d, [k]: v })); const sub = (k, v) => set(k, { ...form[k], ...v });
+  async function save() { setBusy(true); try { await api('/api/settings', 'PUT', Object.fromEntries(keys.filter((k) => draft[k] !== undefined).map((k) => [k, draft[k]]))); await onSaved(); setDraft({}); toast('Đã lưu cấu hình.'); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); } }
+  return <section className="setting"><h2>{title}</h2><div className="form-grid">{children(form, set, sub)}</div>{Object.keys(draft).length > 0 && <div className="page-actions"><button className="button" onClick={() => setDraft({})}>Bỏ thay đổi</button><button className="button primary" disabled={busy} onClick={save}>Lưu</button></div>}</section>;
+}
+function Backups({ toast }) {
+  const { data, error, reload } = useApi('/api/backups'); const [busy, setBusy] = useState(false);
+  async function now() { setBusy(true); try { await api('/api/backups', 'POST', {}); reload(); toast('Đã sao lưu.'); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); } }
+  return <section className="setting"><h2>Sao lưu</h2><p className="muted">Máy chủ tự sao lưu mỗi ngày và kiểm tra bản sao đọc được. Nên tải một bản về máy khác mỗi tuần.</p>{error && <p className="form-error">{error}</p>}
+    <ul className="rows">{data?.slice(0, 7).map((b) => <li key={b.name}><div className="row"><div>{fmtDateTime(b.at)}<small>{(b.size / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB</small></div><a href={`${BASE}/api/backups/${b.name}`} download>Tải về</a></div></li>)}</ul>
+    <div className="page-actions"><button className="button" disabled={busy} onClick={now}>{busy ? 'Đang sao lưu…' : 'Sao lưu ngay'}</button></div></section>;
+}
 
-export default function Settings({ config, toast }) {
-  const [busy, setBusy] = useState(false);
+export default function Settings({ config, toast, reloadConfig }) {
+  const [busy, setBusy] = useState(false); const common = { config: { ...config, salespeople: config.staff }, toast, onSaved: reloadConfig };
+  const yes = (label, form, set, k) => <label className="check wide"><input type="checkbox" checked={Boolean(form[k])} onChange={(e) => set(k, e.target.checked)} />{label}</label>;
   async function reset() {
     if (!window.confirm('Xóa toàn bộ dữ liệu hiện tại và nạp lại dữ liệu mẫu?')) return;
-    setBusy(true);
-    try { await api('/api/demo/reset', 'POST', {}); toast('Đã nạp lại dữ liệu mẫu.'); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
+    setBusy(true); try { await api('/api/demo/reset', 'POST', {}); await reloadConfig(); toast('Đã nạp lại dữ liệu mẫu.'); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   }
-  return <>
-    <PageHead title="Cấu hình module" />
-    <div className="grid-2">
-      <section className="card"><h2>Bán hàng</h2><dl className="facts">
-        <Fact label="Nhóm khách và chiết khấu" wide>{config.customerGroups.map((g) => `${g.label} ${g.discount}%`).join(' · ')}</Fact>
-        <Fact label="Nhân viên bán" wide>{config.salespeople.join(', ')}</Fact>
-        <Fact label="Kênh bán" wide>{config.channels.join(', ')}</Fact>
-        <Fact label="Thuế suất VAT">{config.taxRates.map((r) => r + '%').join(', ')}</Fact>
-        <Fact label="Báo giá có hiệu lực">{config.quoteValidDays} ngày</Fact>
-        <Fact label="Khi vượt hạn mức nợ">{{ warn: 'Cảnh báo', block: 'Chặn xuất kho', off: 'Bỏ qua' }[config.creditLimit]}</Fact>
-        <Fact label="Hiện lãi gộp">{config.showProfit ? 'Có' : 'Không'}</Fact>
-        <Fact label="Lý do trả hàng" wide>{(config.returnReasons ?? []).join(', ')}</Fact>
-        <Fact label="Đơn vị giao" wide>{(config.carriers ?? []).join(', ')}</Fact>
-        <Fact label="Hình thức thanh toán" wide>{config.paymentMethods.join(', ')}</Fact>
-      </dl></section>
-      <section className="card"><h2>Nhận diện và kho</h2><dl className="facts">
-        <Fact label="Tên ứng dụng">{config.brand.name}</Fact>
-        <Fact label="Màu nhấn"><span className="swatch" style={{ background: config.brand.accent }} /> {config.brand.accent}</Fact>
-        <Fact label="Thông tin in trên phiếu" wide>{config.company.name} · {config.company.address}</Fact>
-        <Fact label="Đủ trang nghiệp vụ kho">{config.warehousePages ? 'Có' : 'Chỉ tồn và phiếu xuất'}</Fact>
-        <Fact label="Cho phép âm kho">{config.allowNegativeStock ? 'Có' : 'Không'}</Fact>
-        <Fact label="Tiền tố số chứng từ" wide>{Object.values(config.numbering).join(' · ')}</Fact>
-      </dl></section>
-    </div>
-    {config.demo.enabled && <section className="card"><h2>Dữ liệu mẫu</h2>
-      <p className="muted">{config.demo.local && 'Dữ liệu demo được lưu riêng trên trình duyệt của bạn. '}Nạp lại để trả khách, báo giá, đơn, phiếu thu và tồn kho về trạng thái ban đầu.</p>
-      <p><button className="button danger" disabled={busy} onClick={reset}>{busy ? 'Đang nạp…' : 'Nạp lại dữ liệu mẫu'}</button></p></section>}
-  </>;
+  return <><PageHead title="Cấu hình" /><div className="settings">
+    <Section title="Cửa hàng" keys={['brand', 'company']} {...common}>{(f, set, sub) => <>
+      <div className="wide logo-field">{f.brand.logo && <img src={asset(f.brand.logo)} alt="Logo" />}<label className="button">{f.brand.logo ? 'Đổi logo' : 'Chọn logo'}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={async (e) => { const file = e.target.files[0]; if (!file) return; try { sub('brand', { logo: await logoFile(file) }); } catch { toast('Không đọc được ảnh này.', 'error'); } }} /></label></div>
+      <Field label="Tên hiện trên phần mềm"><input value={f.brand.name} maxLength={60} onChange={(e) => sub('brand', { name: e.target.value })} /></Field><Field label="Màu chính"><input type="color" value={f.brand.accent} onChange={(e) => sub('brand', { accent: e.target.value })} /></Field>
+      <Field label="Tên in trên phiếu" wide><input value={f.company.name} maxLength={160} onChange={(e) => sub('company', { name: e.target.value })} /></Field><Field label="Địa chỉ" wide><input value={f.company.address} maxLength={300} onChange={(e) => sub('company', { address: e.target.value })} /></Field>
+      <Field label="Điện thoại"><input value={f.company.phone} maxLength={60} onChange={(e) => sub('company', { phone: e.target.value })} /></Field><Field label="Mã số thuế"><input value={f.company.taxCode ?? ''} maxLength={40} onChange={(e) => sub('company', { taxCode: e.target.value })} /></Field></>}</Section>
+    <Section title="Thu tiền" keys={['transfer', 'paymentMethods', 'shifts', 'creditLimit', 'company']} {...common}>{(f, set, sub) => <>
+      <Field label="Ngân hàng nhận chuyển khoản" hint="Để hiện mã QR ở quầy"><select value={f.transfer.bin} onChange={(e) => sub('transfer', { bin: e.target.value })}><option value="">Không dùng mã QR</option>{BANKS.map(([b, n]) => <option key={b} value={b}>{n}</option>)}</select></Field>
+      <Field label="Số tài khoản"><input value={f.transfer.account} maxLength={19} inputMode="numeric" onChange={(e) => sub('transfer', { account: e.target.value.replace(/[^A-Za-z0-9]/g, '') })} /></Field>
+      <Field label="Tên chủ tài khoản"><input value={f.transfer.name} maxLength={50} onChange={(e) => sub('transfer', { name: e.target.value })} /></Field><Field label="Tài khoản in trên phiếu"><input value={f.company.bank ?? ''} maxLength={200} onChange={(e) => sub('company', { bank: e.target.value })} /></Field>
+      <Words label="Hình thức thanh toán" hint="Hình thức đầu tiên là tiền mặt" value={f.paymentMethods} onChange={(v) => set('paymentMethods', v)} />
+      <Field label="Ca thu ngân"><select value={f.shifts} onChange={(e) => set('shifts', e.target.value)}><option value="off">Không dùng</option><option value="optional">Tùy thu ngân</option><option value="required">Phải mở ca mới thu tiền</option></select></Field>
+      <Field label="Khi khách vượt hạn mức nợ"><select value={f.creditLimit} onChange={(e) => set('creditLimit', e.target.value)}><option value="warn">Cảnh báo</option><option value="block">Không cho xuất kho</option><option value="off">Bỏ qua</option></select></Field></>}</Section>
+    <Section title="Bán hàng" keys={['customerGroups', 'taxRates', 'defaultTaxRate', 'priceRounding', 'quoteValidDays', 'quoteTerms', 'channels', 'carriers', 'returnReasons', 'salespeople', 'units', 'showProfit', 'allowNegativeStock']} {...common}>{(f, set) => <>
+      <div className="field wide"><span>Nhóm khách và chiết khấu (%)</span><div className="group-list">{f.customerGroups.map((g, i) => { const change = (v) => set('customerGroups', f.customerGroups.map((x, j) => j === i ? { ...x, ...v } : x)); return <div key={g.id}><input value={g.label} aria-label="Tên nhóm" maxLength={60} onChange={(e) => change({ label: e.target.value })} /><input type="number" min="0" max="100" step="0.5" aria-label={'Chiết khấu ' + g.label} value={g.discount} onChange={(e) => change({ discount: e.target.value })} /><button type="button" className="icon-btn" aria-label={'Bỏ nhóm ' + g.label} onClick={() => set('customerGroups', f.customerGroups.filter((_, j) => j !== i))}>✕</button></div>; })}
+        <button type="button" className="linkish" onClick={() => set('customerGroups', [...f.customerGroups, { id: uid().slice(0, 8), label: '', discount: 0 }])}>Thêm nhóm</button></div></div>
+      <Field label="Thuế suất VAT (%)"><input defaultValue={f.taxRates.join(', ')} onBlur={(e) => { const v = e.target.value.split(/[,;\s]+/).filter(Boolean).map(Number); if (v.join() !== f.taxRates.join()) set('taxRates', v); }} /></Field>
+      <Field label="Thuế suất mặc định"><select value={f.defaultTaxRate} onChange={(e) => set('defaultTaxRate', Number(e.target.value))}>{f.taxRates.map((r) => <option key={r} value={r}>{r}%</option>)}</select></Field>
+      <Field label="Làm tròn giá theo bảng giá"><MoneyInput value={f.priceRounding ?? 1} onChange={(v) => set('priceRounding', v || 1)} /></Field><Field label="Báo giá có hiệu lực (ngày)"><input type="number" min="1" max="365" value={f.quoteValidDays} onChange={(e) => set('quoteValidDays', e.target.value)} /></Field>
+      <Field label="Điều khoản in trên báo giá" wide><textarea rows={2} maxLength={1000} value={f.quoteTerms ?? ''} onChange={(e) => set('quoteTerms', e.target.value)} /></Field>
+      <Words label="Kênh bán" value={f.channels} onChange={(v) => set('channels', v)} /><Words label="Đơn vị giao" value={f.carriers} onChange={(v) => set('carriers', v)} /><Words label="Lý do trả hàng" value={f.returnReasons} onChange={(v) => set('returnReasons', v)} />
+      <Words label="Nhân viên bán không có tài khoản" value={f.salespeople} onChange={(v) => set('salespeople', v)} /><Words label="Đơn vị tính" value={f.units} onChange={(v) => set('units', v)} />
+      {yes('Hiện lãi gộp cho người được xem giá vốn', f, set, 'showProfit')}{yes('Cho bán khi tồn kho không đủ', f, set, 'allowNegativeStock')}</>}</Section>
+    {config.backups && config.user.role === 'owner' && <Backups toast={toast} />}
+    {config.demo.enabled && <section className="setting"><h2>Dữ liệu mẫu</h2><p className="muted">{config.demo.local && 'Dữ liệu demo được lưu riêng trên trình duyệt của bạn. '}Nạp lại để trả mọi thứ về ban đầu.</p><div className="page-actions"><button className="button danger" disabled={busy} onClick={reset}>{busy ? 'Đang nạp…' : 'Nạp lại dữ liệu mẫu'}</button></div></section>}
+  </div></>;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, useApi, fmtMoney, fmtDate, normalize, DOC_TYPES, STATUS, useLocation, navigate } from '../lib.js';
+import { api, useApi, fmtMoney, fmtDate, normalize, DOC_TYPES, STATUS, useLocation, navigate, replaceUrl } from '../lib.js';
 import { PageHead, Modal, Field, Badge, statusTone, Empty, MoneyInput, Link, FilterBar, dateRange } from '../ui.jsx';
 
 function SupplierForm({ supplier, config, onClose, onSaved }) {
@@ -113,7 +113,7 @@ export default function Suppliers({ config, toast }) {
         <td className="num">{fmtMoney(s.purchased)}</td><td className={'num ' + (s.payable > 0 ? 'text-danger' : '')}>{fmtMoney(s.payable)}</td><td>{fmtDate(s.last_activity)}</td>
       </tr>)}</tbody></table>{data && !rows.length && <Empty>Không có nhà cung cấp phù hợp.</Empty>}</div>
     {viewing && <SupplierDetail id={viewing} config={config} toast={toast} onChanged={reload}
-      onClose={() => { setViewing(null); if (openId) window.history.replaceState({}, '', '/nha-cung-cap'); }}
+      onClose={() => { setViewing(null); if (openId) replaceUrl('/nha-cung-cap'); }}
       onEdit={(s) => { setViewing(null); setEditing(s); }} />}
     {editing && <SupplierForm supplier={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)}
       onSaved={() => { setEditing(null); reload(); toast('Đã lưu nhà cung cấp.'); }} />}

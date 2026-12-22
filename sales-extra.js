@@ -152,10 +152,10 @@ export function createExtras({ db, config, kho, books, imageUrls, helpers }) {
     }
     if ((m = /^\/api\/price-books\/([\w-]+)$/.exec(path))) {
       if (method === 'PUT') return ok(200, { id: tx(() => saveBook(body, m[1])) });
-      if (method === 'DELETE') { run('DELETE FROM price_books WHERE id=?', m[1]); return ok(200, { ok: true }); }
+      if (method === 'DELETE') { tx(() => run('DELETE FROM price_books WHERE id=?', m[1])); return ok(200, { ok: true }); }
     }
     if ((m = /^\/api\/items\/([\w-]+)\/image$/.exec(path)) && method === 'PUT') { tx(() => saveImage(m[1], body.data)); return ok(200, { ok: true }); }
     return null;
   }
-  return { handle, images, listShipments, writeShipment, moveShipment, clear, seed };
+  return { handle, images, listBooks, listShipments, writeShipment, moveShipment, clear, seed };
 }

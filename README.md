@@ -1,6 +1,6 @@
 # Flint Bán hàng — Module Preset
 
-Module bán hàng dùng lại được cho nhiều khách: **bán tại quầy (POS), khách hàng, báo giá, đơn hàng, xuất kho, giao hàng và thu hộ, khách trả hàng, bảng giá, thu tiền và công nợ khách**. Mọi khác biệt giữa các khách nằm trong `banhang.config.json` và `seed/demo.json`.
+Module bán hàng dùng lại được cho nhiều khách: **bán tại quầy (POS), khách hàng, báo giá, đơn hàng, xuất kho, giao hàng và thu hộ, khách trả hàng, bảng giá, thu tiền và công nợ khách**. Có sẵn đăng nhập, phân quyền, nhật ký, sao lưu, nhập từ Excel và chốt ca, để chạy thật cho một cửa hàng ngay sau khi tạo dự án.
 
 Demo: https://flint-ban-hang.pages.dev
 
@@ -15,28 +15,90 @@ Hai bản demo trên pages.dev không chung dữ liệu, vì mỗi tên miền c
 
 `kho/engine.js` khác bản gốc ở phần hàm trả về (thêm `tx`, `writeDocument`, `completeDocument`…) và sửa lỗi `randomUUID` khi ghi thanh toán NCC. `src/kho/` là các trang của Kho.
 
-## Chạy
+## Bê vào dự án mới
+
+Cần Node 22.13 trở lên. Dữ liệu nằm trong một file SQLite, không cần cài thêm gì.
+
+### Cách 1: phần mềm riêng cho một khách
+
+```bash
+npm run new -- ../tiem-hoa-sen --name "Tiệm Hoa Sen" --color "#0f766e"
+cd ../tiem-hoa-sen
+npm install && npm run build
+npm start
+```
+
+Lệnh `new` chép mã nguồn, bỏ dữ liệu mẫu và điền sẵn cấu hình. Lần chạy đầu in ra một mã thiết lập: mở trang, nhập mã, đặt tên cửa hàng và tài khoản chủ. Trang đầu sẽ chỉ tiếp ba việc: điền thông tin cửa hàng, nhập danh sách hàng từ Excel, thêm nhân viên.
+
+Đưa lên máy chủ: dùng `deploy/banhang.service` (systemd) hoặc `Dockerfile`, đặt sau Caddy, Nginx hoặc Cloudflare Tunnel để có HTTPS và ghi `BANHANG_TRUST_PROXY=1` trong `.env`. Các biến khác có ghi chú trong `.env.example`.
+
+Khi preset có bản mới: `npm run new -- ../tiem-hoa-sen --update`. Lệnh này chép đè mã nguồn, giữ nguyên cấu hình, `public/`, `.env` và dữ liệu.
+
+### Cách 2: gắn vào một web Node đã có
+
+```js
+import { createModule } from './ban-hang/module.mjs';
+
+const banHang = createModule({
+  db: 'data/banhang.sqlite',
+  config: { ...cauHinh },                  // nội dung như banhang.config.json, hoặc đường dẫn tới file
+  base: '/ban-hang',                       // trang nằm ở đường dẫn này
+  user: (req) => req.session?.user && { id: req.session.user.id, name: req.session.user.name, role: 'cashier' },
+  onEvent: (e) => { if (e.type === 'order.created') guiThongBao(e.data); },
+});
+app.use(banHang.handler);                  // Express, Connect; đặt sau phần đọc session
+```
+
+- `user` nối với đăng nhập sẵn có. Trả về `null` là chưa đăng nhập, `role` là id một vai trò trong `roles` (`owner`, `manager`, `cashier`, `stock` có sẵn). Bỏ `user` thì module tự có trang đăng nhập và tài khoản riêng. Khi dùng đăng nhập của web chính thì không có ô duyệt tại chỗ của quản lý.
+- `onEvent` được gọi sau khi đã lưu, gồm `order.created`, `order.delivered`, `order.cancelled`, `receipt.created`, `return.created`, `shipment.moved`, `customer.created`, `item.updated`, `stock.changed`, `shift.closed`… Danh sách đủ nằm trong `ROUTES` của `platform.js`.
+- Với `node:http`: `createServer((req, res) => banHang.handler(req, res, () => webCu(req, res)))`.
+- Next.js và các framework tự quản lý server: chạy module thành một tiến trình riêng với `BANHANG_BASE=/ban-hang` rồi cho proxy chuyển đường dẫn đó sang. Tiến trình riêng dùng tài khoản riêng của module.
+- Chạy `npm run build` trong thư mục module trước, vì trang web lấy từ `dist/`.
+- Một file dữ liệu chỉ nên có một tiến trình ghi.
+
+### Tài khoản và quyền
+
+Bốn vai trò có sẵn: chủ cửa hàng, quản lý, thu ngân, thủ kho. Quyền, mức giảm giá tối đa và vai trò mới sửa ở trang Tài khoản. Máy chủ kiểm tra mọi yêu cầu, giao diện chỉ ẩn bớt nút. Giá vốn và lãi không được gửi về máy của người không có quyền xem.
+
+Thu ngân bán thấp hơn mức cho phép, hủy chứng từ hoặc nhận trả hàng thì màn hình hỏi tài khoản quản lý để duyệt ngay tại quầy. Trang Nhật ký ghi ai làm gì, lúc nào, ai duyệt.
+
+### Sao lưu
+
+Máy chủ tự sao lưu mỗi ngày vào `backups/`, giữ 14 bản và kiểm tra từng bản đọc được. Chủ cửa hàng tải bản sao ở trang Cấu hình. Thư mục này nằm cùng máy, nên vẫn cần chép sang nơi khác.
+
+```bash
+npm run backup
+npm run restore -- backups/banhang-….sqlite     # dừng máy chủ trước, file cũ được giữ lại
+npm run password -- ten-dang-nhap               # đặt lại mật khẩu khi quên
+```
+
+## Chạy và sửa preset
 
 ```bash
 npm install
-npm test             # kiểm thử nghiệp vụ
+npm test             # kiểm thử nghiệp vụ, quyền, đăng nhập, sao lưu, nhúng
 npm run build
-npm start            # http://127.0.0.1:5241, tạo banhang.sqlite
+npm start            # http://127.0.0.1:5241, dữ liệu mẫu, không cần đăng nhập
 npm run dev          # (song song với npm start) giao diện Vite có hot reload
 ```
 
-Bản tĩnh cho Cloudflare Pages (SQLite WASM, mỗi người xem có dữ liệu riêng trong trình duyệt):
+Bản tĩnh cho Cloudflare Pages (SQLite WASM, mỗi người xem có dữ liệu riêng trong trình duyệt), chỉ để xem thử:
 
 ```bash
 npm run build:static
 npx wrangler pages deploy dist-static --project-name flint-ban-hang --branch main
 ```
 
-Yêu cầu Node ≥ 22.23. Biến môi trường: `PORT`, `HOST`, `BANHANG_DB`, `BANHANG_CONFIG`, `BANHANG_PASSWORD_VERIFIER` (tạo bằng `npm run password -- "mat-khau"`), `BANHANG_DEMO=0`, `BANHANG_FRAME_ANCESTORS`.
+| File | Việc |
+| --- | --- |
+| `kho/engine.js`, `sales.js`, `sales-extra.js` | Nghiệp vụ kho và bán hàng, không biết gì về web |
+| `platform.js`, `import.js` | Quyền, duyệt, nhật ký, cấu hình, ca, chống lưu trùng, nhập Excel |
+| `module.mjs`, `server.mjs` | Đăng nhập, sao lưu, phục vụ trang; chạy riêng hoặc gắn vào web khác |
+| `src/` | Giao diện React; `src/localApi.js` chạy cùng phần nghiệp vụ trên trong trình duyệt cho bản demo |
 
-## Nhân bản cho khách mới
+## Cấu hình
 
-Sửa `banhang.config.json`:
+`banhang.config.json` là giá trị ban đầu. Những mục sửa trên trang Cấu hình được lưu trong dữ liệu và thắng file.
 
 | Khóa | Ý nghĩa |
 | --- | --- |
@@ -46,21 +108,24 @@ Sửa `banhang.config.json`:
 | `returnReasons`, `failedDeliveryReason` | Lý do khách trả hàng; lý do tự ghi khi vận đơn hoàn về |
 | `priceRounding` | Làm tròn giá tính theo % của bảng giá, ví dụ 100 đồng |
 | `customerGroups` | Nhóm khách và % chiết khấu tự điền khi lên đơn |
-| `walkInCustomer` | Mã khách lẻ dùng mặc định ở quầy (khách này không được ghi nợ tại quầy) |
+| `walkInCustomer` | Mã khách lẻ dùng mặc định ở quầy (khách này không được ghi nợ tại quầy). Để trống thì tự tạo KHACHLE |
 | `categoryIcons` | Biểu tượng của từng nhóm hàng trên trang bán tại quầy: bolt, drop, paint, wrench, box |
 | `salespeople`, `channels` | Nhân viên bán, kênh bán |
 | `taxRates`, `defaultTaxRate` | Thuế suất VAT được chọn |
 | `quoteValidDays`, `quoteTerms` | Hạn hiệu lực và điều khoản in trên báo giá |
 | `creditLimit` | `warn` cảnh báo, `block` chặn xuất kho khi vượt hạn mức nợ, `off` bỏ qua |
-| `showProfit` | Hiện hoặc ẩn lãi gộp trên giao diện |
+| `showProfit` | Hiện hoặc ẩn lãi gộp với người được xem giá vốn |
+| `transfer`, `transferMethod` | Mã ngân hàng (BIN), số và tên tài khoản để hiện mã QR ở quầy; hình thức thanh toán nào thì hiện mã |
+| `shifts` | `optional` thu ngân tự chọn mở ca, `required` phải mở ca mới thu được tiền, `off` tắt |
+| `roles` | Vai trò và quyền ban đầu, để trống thì dùng bốn vai trò có sẵn |
 | `warehousePages` | `true` đủ trang kho, `false` chỉ còn tồn, hàng hóa và phiếu xuất |
 | `numbering`, `paymentMethods`, `units`, `itemFields`, `issueReasons`, `quantityDecimals`, `allowNegativeStock` | Như Flint Kho |
-
-Rồi thay `seed/demo.json`, hoặc tắt `demo.enabled` khi bàn giao thật.
 
 ## Quy tắc nghiệp vụ
 
 - **Bán tại quầy (`/pos`):** màn hình chỉ có hai phần. Bên trái là ô tìm hàng (gõ tên hoặc quét mã vạch), danh sách hàng đã chọn và các thẻ hàng bán chạy có ảnh. Bên phải là khách, tổng tiền và cách trả tiền. Bấm vào giá trên dòng hàng để sửa đơn giá, giảm % hoặc ghi chú. Giảm giá, giao hàng, đặt trước, ghi chú, VAT chỉ mở ra khi cần. Một lần thanh toán tạo đơn, phiếu xuất và phiếu thu cùng lúc; khách có tên thì chọn được "Ghi nợ". Mở được 8 phiếu song song. F3 tìm hàng, F4 khách, F6 phiếu mới, F8 tiền khách đưa, F9 thanh toán. Nút menu ở góc phải có kho, nhân viên, chứng từ gần đây, trả hàng, in tạm tính, in phiếu nhặt hàng, tùy chọn và lối về trang quản lý.
+- **Trả bằng nhiều hình thức:** một đơn có thể vừa tiền mặt vừa chuyển khoản, mỗi phần là một phiếu thu. Chọn chuyển khoản thì hiện mã VietQR có sẵn số tiền và nội dung, nội dung đó cũng được ghi vào phiếu thu để đối chiếu.
+- **Ca thu ngân:** mỗi người một két. Mở ca với tiền có sẵn, ghi tiền lấy ra bỏ vào, cuối ca đếm tiền và xem chênh lệch.
 - **Bảng giá:** tăng giảm theo % so với giá bán, có thể đặt giá riêng từng mặt hàng, có thời hạn. Tự áp dụng theo khách riêng trước, rồi đến nhóm khách. Giá trong bảng là giá cuối, không cộng thêm chiết khấu nhóm. Giá gõ tay được giữ nguyên.
 - **Khách trả hàng:** trả một phần hoặc toàn bộ phần đã giao, hàng nhập lại kho, giá trị trả tính theo giá thực bán. Phần trả trừ vào nợ của đơn trước, còn dư thì hoàn tiền hoặc để thành tiền trả trước.
 - **Giao hàng:** Chờ xử lý → Đã bàn giao → Đang giao → Đã giao, hoặc Giao thất bại → Đã hoàn về (tự lập phiếu trả hàng). Tiền thu hộ (COD) là khoản đơn vị giao còn giữ, không bị trừ bằng tiền trả trước của khách và không tính là nợ quá hạn.
@@ -73,7 +138,7 @@ Rồi thay `seed/demo.json`, hoặc tắt `demo.enabled` khi bàn giao thật.
 
 Ảnh hàng tải lên ở trang Hàng hóa. 14 ảnh của dữ liệu mẫu nằm trong `public/hinh/`, tạo bằng `node scripts/hinh.mjs`.
 
-Chưa có: sổ quỹ, hóa đơn điện tử, phân quyền theo nhân viên.
+Chưa có: sổ quỹ chung, hóa đơn điện tử, tự đối chiếu tiền chuyển khoản với ngân hàng (thu ngân tự xem tiền đã vào), bán khi mất mạng.
 
 ## Giấy phép
 

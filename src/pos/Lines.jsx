@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { fmtMoney, fmtQty, qtyStep, lineAmount } from '../lib.js';
-import { MoneyInput, Photo } from '../ui.jsx';
+import { can, fmtMoney, fmtQty, qtyStep, lineAmount } from '../lib.js';
+import { Link, MoneyInput, Photo } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 
 export function Stepper({ value, onChange, onZero, max, label, invalid }) {
@@ -11,8 +11,9 @@ export function Stepper({ value, onChange, onZero, max, label, invalid }) {
 }
 
 // A line shows only what is read at the counter. Price, discount and note open under the line when its price is tapped.
-export default function Lines({ lines, settings, config, onSet, onRemove, checkStock }) {
+export default function Lines({ lines, noGoods, settings, config, onSet, onRemove, checkStock }) {
   const [editing, setEditing] = useState('');
+  if (noGoods) return <div className="cart-empty"><p>Cửa hàng chưa có {config.labels.itemShort} nào</p>{can('prices') && <small><Link to="/hang-hoa">Thêm hoặc nhập từ Excel</Link></small>}</div>;
   if (!lines.length) return <div className="cart-empty"><p>Chưa có hàng</p><small>Gõ tên, quét mã vạch hoặc bấm vào ảnh bên dưới</small></div>;
   return <ul className="bill-lines" aria-label="Hàng trong hóa đơn">
     {(settings.newestFirst ? [...lines].reverse() : lines).map((l) => {

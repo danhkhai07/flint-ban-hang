@@ -1,30 +1,37 @@
 import { useEffect, useState, useCallback } from 'react';
 
-export async function apiRaw(path, method = 'GET', data) {
-  if (import.meta.env.VITE_STATIC) {
-    const { localCall } = await import('./localApi.js');
-    const out = await localCall(path, method, data);
-    return { ok: out.status < 400, status: out.status, body: out.body };
-  }
-  const res = await fetch(path, { method, headers: data ? { 'Content-Type': 'application/json' } : undefined, body: data ? JSON.stringify(data) : undefined });
+// The app may live under a path of another site, such as /ban-hang. The server writes it into <base href>.
+export const BASE = new URL(document.baseURI).pathname.replace(/\/$/, '');
+export const asset = (url) => url?.startsWith('/') ? BASE + url : url;
+export const uid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); // randomUUID is missing on plain http in a shop's own network
+
+const ROLE = 'flint-role'; const memo = (fn) => { try { return fn(); } catch { return null; } };
+export const demoRole = () => memo(() => localStorage.getItem(ROLE)) ?? 'owner';
+export const setDemoRole = (role) => { memo(() => localStorage.setItem(ROLE, role)); window.location.reload(); };
+// App registers what to do when the server asks for a manager or for an open shift, and when the session has ended.
+export const hooks = { need: null, signedOut: null };
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+export async function apiRaw(path, method = 'GET', data, key = '') {
+  if (import.meta.env.VITE_STATIC) { const { localCall } = await import('./localApi.js'); const out = await localCall(path, method, data, { key, role: demoRole() }); return { ok: out.status < 400, status: out.status, body: out.body }; }
+  const res = await fetch(BASE + path, { method, headers: { 'X-Demo-Role': demoRole(), ...(data && { 'Content-Type': 'application/json' }), ...(key && { 'Idempotency-Key': key }) }, body: data ? JSON.stringify(data) : undefined });
   const isJson = res.headers.get('content-type')?.includes('json');
   return { ok: res.ok, status: res.status, body: isJson ? await res.json().catch(() => ({})) : await res.text() };
 }
-
-export async function api(path, method = 'GET', data) {
-  if (import.meta.env.VITE_STATIC) {
-    const out = await apiRaw(path, method, data);
-    if (!out.ok) throw Object.assign(Error(out.body.error ?? 'Có lỗi xảy ra.'), { status: out.status });
-    return out.body;
+// Every write carries a key, so a request that is sent again after a lost connection is saved once.
+export async function api(path, method = 'GET', data, { key = method === 'GET' ? '' : uid() } = {}) {
+  let payload = data;
+  for (let tries = 0; ; ) {
+    let out;
+    try { out = await apiRaw(path, method, payload, key); } catch (error) {
+      if (!(error instanceof TypeError) || tries >= 2) throw Error(error instanceof TypeError ? 'Mất kết nối tới máy chủ. Kiểm tra mạng rồi bấm lại, dữ liệu không bị lưu hai lần.' : error.message);
+      tries += 1; await wait(tries * 1200); continue;
+    }
+    if (out.ok) return out.body;
+    if (out.status === 401 && path !== '/api/login') hooks.signedOut?.();
+    if (out.body.need && hooks.need) { const more = await hooks.need(out.body.need, out.body.error, Boolean(payload?.approve)); if (more) { payload = { ...data, ...more }; continue; } }
+    throw Object.assign(Error(out.body.error ?? 'Có lỗi xảy ra.'), { status: out.status });
   }
-  const res = await fetch(path, {
-    method,
-    headers: data ? { 'Content-Type': 'application/json' } : undefined,
-    body: data ? JSON.stringify(data) : undefined,
-  });
-  const out = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(Error(out.error ?? 'Có lỗi xảy ra.'), { status: res.status });
-  return out;
 }
 
 export function useApi(path, deps = []) {
@@ -40,6 +47,11 @@ export function useApi(path, deps = []) {
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { ...state, reload };
 }
+
+// What the signed-in person may do. The server decides again on every request; this only hides what would be refused.
+let me = { role: 'owner', can: [] };
+export const setMe = (user) => { me = user ?? me; };
+export const can = (rule) => me.role === 'owner' || rule.split('|').some((part) => part.split('&').every((p) => me.can.includes(p)));
 
 let currency = { symbol: '₫', decimals: 0 };
 let qtyDecimals = 2;
@@ -61,15 +73,18 @@ export const toLocalInput = (iso) => {
 
 // tiny router
 const listeners = new Set();
+const here = () => (window.location.pathname.slice(BASE.length) || '/') + window.location.search;
+export const navigateSoft = () => listeners.forEach((fn) => fn()); // after replaceUrl
+export const replaceUrl = (to) => window.history.replaceState({}, '', BASE + to);
 export function navigate(to) {
-  window.history.pushState({}, '', to);
+  window.history.pushState({}, '', BASE + to);
   listeners.forEach((fn) => fn());
   window.scrollTo(0, 0);
 }
 export function useLocation() {
-  const [loc, setLoc] = useState(window.location.pathname + window.location.search);
+  const [loc, setLoc] = useState(here());
   useEffect(() => {
-    const update = () => setLoc(window.location.pathname + window.location.search);
+    const update = () => setLoc(here());
     listeners.add(update);
     window.addEventListener('popstate', update);
     return () => { listeners.delete(update); window.removeEventListener('popstate', update); };
@@ -92,17 +107,7 @@ export const SHIP_ACTION = { handed: 'Bàn giao đơn vị giao', shipping: 'B�
 export const SHIP_TONES = { pending: 'gray', handed: 'blue', shipping: 'blue', delivered: 'green', failed: 'red', returned: 'amber', cancelled: 'gray' };
 export const PICKING = { picking: 'Đang nhặt', picked: 'Đã nhặt đủ' };
 
-// ---------- prices ----------
-// A running price book of the customer, then of the customer's group.
-export const bookFor = (books, c) => c && (books?.find((b) => b.running && b.customers.includes(c.id)) ?? books?.find((b) => b.running && b.groups.includes(c.group_id)));
-export function bookPrice(item, book, rounding = 1) {
-  if (!book) return item.price;
-  return book.prices[item.id] ?? Math.round(item.price * (1 + book.percent / 100) / rounding) * rounding;
-}
-// With a price book the book is the final price; otherwise the group discount applies.
-export const linePrice = (item, book, customer, config) => ({ unit_price: bookPrice(item, book, config.priceRounding),
-  discount_pct: book ? 0 : config.customerGroups.find((g) => g.id === customer?.group_id)?.discount ?? 0 });
-export const lineAmount = (l) => Math.round((Number(l.qty) || 0) * l.unit_price * (1 - (Number(l.discount_pct) || 0) / 100));
+export * from './price.js';
 export const TONES = { draft: 'gray', confirmed: 'blue', partial: 'amber', delivered: 'green', cancelled: 'red', sent: 'blue', accepted: 'green', expired: 'amber', rejected: 'red', unpaid: 'red', paid: 'green' };
 export const fmtDay = (day) => day ? day.split('-').reverse().join('/') : '';
 

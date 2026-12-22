@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, DOC_TYPES, STATUS, navigate, useLocation, toLocalInput, qtyStep } from '../lib.js';
+import { api, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, DOC_TYPES, STATUS, navigate, useLocation, toLocalInput, qtyStep, replaceUrl } from '../lib.js';
 import { PageHead, Modal, Field, Badge, statusTone, Empty, MoneyInput, ItemPicker, Link, FilterBar, dateRange } from '../ui.jsx';
 
 const hasMoney = (type) => type === 'receipt' || type === 'supplier_return';
@@ -116,7 +116,7 @@ export function DocumentList({ type, config, toast }) {
       {data && !data.length && <Empty>Chưa có phiếu nào. <Link to={t.path + '/moi'}>Tạo phiếu đầu tiên</Link></Empty>}
     </div>
     {open && <DocumentDetail id={open} config={config} toast={toast} onChanged={reload}
-      onClose={() => { setOpen(null); if (openId) window.history.replaceState({}, '', t.path); }} />}
+      onClose={() => { setOpen(null); if (openId) replaceUrl(t.path); }} />}
   </>;
 }
 

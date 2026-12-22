@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
-import { api, navigate, fmtQty, fmtMoney, normalize } from './lib.js';
+import { api, asset, BASE, navigate, fmtQty, fmtMoney, normalize } from './lib.js';
 
 export function Link({ to, children, className, ...rest }) {
-  return <a href={to} className={className} {...rest} onClick={(e) => {
+  return <a href={BASE + to} className={className} {...rest} onClick={(e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault(); navigate(to);
   }}>{children}</a>;
@@ -60,12 +60,17 @@ export function Meter({ value, tone = '' }) {
 
 // Product picture, or the icon of its category
 export function Photo({ item, config, className = '' }) {
-  return item?.image ? <img className={'photo ' + className} src={item.image} alt="" loading="lazy" draggable="false" />
+  return item?.image ? <img className={'photo ' + className} src={asset(item.image)} alt="" loading="lazy" draggable="false" />
     : <span className={'photo blank ' + className}><Icon name={config?.categoryIcons?.[item?.category] ?? 'box'} size={24} /></span>;
 }
 
 export function Tabs({ tabs, value, onChange, label }) {
   return <div className="tabs" role="tablist" aria-label={label}>{tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}</div>;
+}
+
+// Lists show the newest part first; the rest is loaded on request.
+export function More({ shown = 0, count = 0, onMore }) {
+  return count > shown && <p className="more"><span className="muted">Đang hiện {shown.toLocaleString('vi-VN')} trong {count.toLocaleString('vi-VN')}</span> <button type="button" className="linkish" onClick={onMore}>Xem thêm</button></p>;
 }
 
 export function Badge({ tone = 'gray', children }) {

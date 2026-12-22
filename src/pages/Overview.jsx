@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useApi, fmtMoney, fmtQty, fmtDay, ORDER_STAGES, TONES, SHIP, SHIP_TONES } from '../lib.js';
+import { can, useApi, fmtMoney, fmtQty, fmtDay, ORDER_STAGES, TONES, SHIP, SHIP_TONES } from '../lib.js';
 import { PageHead, Badge, Link, Empty, Tabs } from '../ui.jsx';
 
 const short = (n) => n >= 1e9 ? (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tỷ' : n >= 1e6 ? (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tr' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n);
@@ -19,15 +19,23 @@ function RevenueChart({ flows }) {
   </figure>;
 }
 
+// A new shop has no figures yet: show what to do first instead.
+function Start({ config, hasItems }) {
+  const steps = [can('settings') && ['/cau-hinh', 'Điền thông tin cửa hàng', 'Tên, logo và địa chỉ in trên phiếu, tài khoản nhận chuyển khoản.'], can('prices&stock') && ['/hang-hoa', hasItems ? 'Xem lại hàng hóa' : 'Nhập danh sách hàng', 'Chọn file Excel đang dùng hoặc thêm từng món.'],
+    can('users') && config.auth.mode === 'own' && ['/tai-khoan', 'Thêm nhân viên', 'Mỗi người một tài khoản, chọn vai trò thu ngân, thủ kho hay quản lý.'], can('sell') && hasItems && ['/pos', 'Bán đơn đầu tiên', 'Gõ tên hoặc quét mã vạch, rồi bấm Thanh toán.']].filter(Boolean);
+  return <><PageHead title="Bắt đầu" /><ol className="start">{steps.map(([to, title, note]) => <li key={to}><Link to={to}><b>{title}</b><span className="muted">{note}</span></Link></li>)}</ol></>;
+}
+
 export default function Overview({ config }) {
   const { data, error } = useApi('/api/sales/overview');
   const [tab, setTab] = useState('deliver'); const [rank, setRank] = useState('items');
   if (error) return <p className="form-error">{error}</p>;
   if (!data) return <p className="muted">Đang tải…</p>;
+  if (data.unused) return <Start config={config} hasItems={data.has_items} />;
   const change = data.revenue_before ? Math.round((data.revenue / data.revenue_before - 1) * 100) : null;
   const best = Math.max(1, ...data.top_customers.map((c) => c.revenue));
   return <>
-    <PageHead title="Tổng quan"><Link className="button primary" to="/don-hang/moi">Tạo đơn hàng</Link></PageHead>
+    <PageHead title="Tổng quan">{can('sell') && <Link className="button primary" to="/don-hang/moi">Tạo {config.labels.order.toLowerCase()}</Link>}</PageHead>
     <section className="card hero">
       <div className="hero-main"><span>Doanh thu tháng này</span><strong>{fmtMoney(data.revenue)}<small> {config.currency.symbol}</small></strong>
         <p>{[config.showProfit && `Lãi gộp ${fmtMoney(data.profit)}`, change !== null && `${change >= 0 ? 'tăng' : 'giảm'} ${Math.abs(change)}% so với cùng kỳ tháng trước`].filter(Boolean).join(', ')}</p>

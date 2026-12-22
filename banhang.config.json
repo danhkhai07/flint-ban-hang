@@ -49,7 +49,8 @@
     "supplier_return": "TH",
     "item": "HH",
     "supplier": "NCC",
-    "warehouse": "K"
+    "warehouse": "K",
+    "shift": "CA"
   },
   "customerGroups": [
     { "id": "retail", "label": "Khách lẻ", "discount": 0 },
@@ -81,6 +82,9 @@
     { "id": "other", "label": "Khác" }
   ],
   "paymentMethods": ["Tiền mặt", "Chuyển khoản", "Quẹt thẻ"],
+  "transferMethod": "Chuyển khoản",
+  "transfer": { "bin": "970436", "account": "0000000000", "name": "FLINT DEMO" },
+  "shifts": "optional",
   "itemFields": [
     { "id": "brand", "label": "Thương hiệu" },
     { "id": "spec", "label": "Quy cách" }
@@ -88,6 +92,7 @@
   "allowNegativeStock": false,
   "demo": {
     "enabled": true,
-    "seed": "seed/demo.json"
+    "seed": "seed/demo.json",
+    "users": [["chu", "Anh Dũng", "owner"], ["quanly", "Minh Anh", "manager"], ["thungan", "Thu Hà", "cashier"], ["thukho", "Quốc Bảo", "stock"]]
   }
 }

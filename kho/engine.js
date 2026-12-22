@@ -66,11 +66,12 @@ const now = () => new Date().toISOString();
 
 const bad = (message) => new HttpError(400, message);
 
+const hooks = { commit: null }; // runs inside the outermost transaction, right before it is committed
 let depth = 0; // nested calls join the outer transaction, so a whole request is all or nothing
 function tx(fn) {
   if (depth) return fn();
   db.exec('BEGIN IMMEDIATE'); depth = 1;
-  try { const out = fn(); db.exec('COMMIT'); return out; }
+  try { const out = fn(); hooks.commit?.(); db.exec('COMMIT'); return out; }
   catch (error) { db.exec('ROLLBACK'); throw error; }
   finally { depth = 0; }
 }
@@ -485,8 +486,8 @@ function seedDemo() {
     const amount = money(body.amount, 'Số tiền');
     if (!amount) throw bad('Nhập số tiền.');
     if (!one('SELECT 1 FROM suppliers WHERE id=?', m[1])) throw new HttpError(404, 'Không tìm thấy.');
-    run('INSERT INTO payments(id,supplier_id,amount,method,note,occurred_at) VALUES (?,?,?,?,?,?)', crypto.randomUUID(), m[1], amount,
-      str(body, 'method', { max: 60 }), str(body, 'note', { max: 300 }), now());
+    tx(() => run('INSERT INTO payments(id,supplier_id,amount,method,note,occurred_at) VALUES (?,?,?,?,?,?)', crypto.randomUUID(), m[1], amount,
+      str(body, 'method', { max: 60 }), str(body, 'note', { max: 300 }), now()));
     return ok(201, { ok: true });
   }
 
@@ -504,7 +505,7 @@ function seedDemo() {
     if (!action && method === 'DELETE') {
       const doc = one('SELECT status FROM documents WHERE id=?', id);
       if (doc?.status !== 'draft') throw bad('Chỉ xóa được phiếu tạm, phiếu đã hoàn thành thì hủy.');
-      run('DELETE FROM documents WHERE id=?', id);
+      tx(() => run('DELETE FROM documents WHERE id=?', id));
       return ok(200, { ok: true });
     }
     if (action === 'complete' && method === 'POST') { tx(() => completeDocument(id)); return ok(200, getDocument(id)); }
@@ -512,5 +513,5 @@ function seedDemo() {
   }
   throw new HttpError(404, 'Không tìm thấy.');
   }
-  return { handle, one, all, run, tx, inTx: () => depth > 0, nextSerial, saveItem, saveWarehouse, seedDemo, seeded, writeDocument, completeDocument, cancelDocument, listWarehouses, stock, move, receiveCost };
+  return { handle, hooks, one, all, run, tx, inTx: () => depth > 0, nextSerial, saveItem, saveWarehouse, seedDemo, seeded, writeDocument, completeDocument, cancelDocument, listWarehouses, stock, move, receiveCost };
 }

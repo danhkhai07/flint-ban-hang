@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { api, useApi, fmtMoney, fmtQty, navigate, linePrice, bookPrice, bookFor, lineAmount } from '../lib.js';
+import { api, can, useApi, replaceUrl, uid, fmtMoney, fmtQty, navigate, linePrice, bookPrice, bookFor, lineAmount } from '../lib.js';
 import { Combo, MoneyInput } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 import { Till, PickSlip, ReturnSlip, usePrint } from '../print.jsx';
@@ -9,6 +9,7 @@ import { GoodsSearch, QuickPick } from '../pos/Goods.jsx';
 import Lines from '../pos/Lines.jsx';
 import { Pay, payState, Done } from '../pos/Pay.jsx';
 import ReturnPane from '../pos/Return.jsx';
+import { MyShift } from './Shifts.jsx';
 import { Burger, Recent, Options, Shortcuts } from '../pos/Burger.jsx';
 
 function useNarrow() {
@@ -33,7 +34,7 @@ function ShipForm({ ship, onChange, config, due, onClose }) {
 export default function Pos({ config, toast }) {
   const disk = useMemo(() => store(config), []); const saved = useMemo(disk.load, []);
   const [bills, setBills] = useState(saved.bills?.length ? saved.bills : [blank([])]); const [current, setCurrent] = useState(saved.current ?? '');
-  const [wh, setWh] = useState(saved.wh ?? ''); const [cashier, setCashier] = useState(saved.staff ?? ''); const [settings, setSettings] = useState({ ...DEFAULTS, ...saved.settings });
+  const [wh, setWh] = useState(saved.wh ?? ''); const [cashier, setCashier] = useState(saved.staff ?? (config.salespeople.includes(config.user.name) ? config.user.name : '')); const [settings, setSettings] = useState({ ...DEFAULTS, ...saved.settings });
   const [step, setStep] = useState('cart'); const [done, setDone] = useState(null); const [dialog, setDialog] = useState(''); const [cartOpen, setCartOpen] = useState(false); const [busy, setBusy] = useState(false); const [fail, setFail] = useState('');
   const [slip, print] = usePrint(); const search = useRef(null); const returnNow = useRef(null); const narrow = useNarrow();
   const { data: warehouses } = useApi('/api/warehouses'); const { data: customers, reload: reloadCustomers } = useApi('/api/customers'); const { data: books } = useApi('/api/price-books');
@@ -75,7 +76,7 @@ export default function Pos({ config, toast }) {
   // the less used parts of a sale stay out of sight until they are asked for
   const shown = (k) => bill.open?.includes(k); const show = (k) => patch((b) => ({ open: [...(b.open ?? []), k] }));
   const deliver = () => patch((b) => ({ type: 'sale', ship: shipTo(customer), given: null, open: [...(b.open ?? []), 'fee'] }));
-  const preorder = (on) => patch((b) => ({ type: on ? 'order' : 'sale', n: blank(bills, on ? 'order' : 'sale').n, ship: null, given: null, method: '' }));
+  const preorder = (on) => patch((b) => ({ type: on ? 'order' : 'sale', n: blank(bills, on ? 'order' : 'sale').n, ship: null, given: null, split: null, method: '' }));
 
   const open = (key) => { setCurrent(key); setStep('cart'); setDone(null); setFail(''); };
   function addBill(type, more) {
@@ -96,21 +97,22 @@ export default function Pos({ config, toast }) {
   const askClose = (b) => { if (!(b.lines.length || Object.values(b.back ?? {}).some(Number)) || window.confirm(`Đóng ${billName(b)}? ${b.order ? 'Chứng từ gốc vẫn giữ nguyên.' : 'Hàng đã chọn sẽ mất.'}`)) closeBill(b.key); };
   useEffect(() => { // links from the management pages
     const query = new URLSearchParams(window.location.search); const [kind, id] = [...query].find(([k]) => ['order', 'return'].includes(k)) ?? [];
-    if (!id) return; window.history.replaceState({}, '', '/pos');
+    if (!id) return; replaceUrl('/pos');
     api('/api/orders/' + id).then(kind === 'order' ? openOrder : openReturn).catch((e) => toast(e.message, 'error'));
   }, []);
 
-  const clearBill = () => patch(() => ({ lines: [], back: {}, discount: 0, customer_id: '', note: '', ship: null, given: null, method: '', open: [], order: isReturn ? bill.order : null })); // a reload must not offer the same bill again
+  const clearBill = () => patch(() => ({ lines: [], back: {}, discount: 0, customer_id: '', note: '', ship: null, given: null, method: '', split: null, open: [], req: uid(), order: isReturn ? bill.order : null })); // a reload must not offer the same bill again
   async function submit() {
     if (!ready || pay.blocked || busy) return; setBusy(true); setFail('');
-    try { await finish({ method: pay.method, amount: pay.amount }, { given: pay.cash && !pay.debt ? pay.given : 0, change: pay.change }); } catch (e) { setFail(e.message); setCartOpen(true); } finally { setBusy(false); }
+    try { await finish({ amount: pay.amount, list: pay.list }, { given: pay.cash && !pay.debt ? pay.given : 0, change: pay.change }); } catch (e) { setFail(e.message); setCartOpen(true); } finally { setBusy(false); }
   }
   async function finish(payment, cash) {
     const who = customer ?? walkIn; const at = new Date().toISOString(); const o = bill.order;
     const doc = await api('/api/orders' + (o ? '/' + o.id : ''), o ? 'PUT' : 'POST', { action: isOrder ? 'confirm' : 'deliver', customer_id: who.id, warehouse_id: warehouse.id, salesperson: staff, book_id: book?.id ?? '', note: bill.note,
       channel: o ? o.channel : config.channels[0] ?? '', address: bill.ship?.address ?? o?.address ?? who.address, ...(o && { occurred_at: o.occurred_at, term_days: o.term_days }), delivered_at: at, expected_at: bill.expected_at,
       discount: sum.discount, tax_rate: sum.rate, fee: bill.fee, lines: lines.map(({ item_id, qty, unit_price, discount_pct, note }) => ({ item_id, qty, unit_price, discount_pct: Number(discount_pct) || 0, note: note ?? '' })),
-      ...(payment.amount > 0 && { pay: payment }), ...(bill.ship && { ship: { ...bill.ship, packages: Number(bill.ship.packages) || 1, cod: bill.ship.cod ? sum.due - payment.amount : 0 } }) });
+      ...(payment.amount > 0 && { pay: payment.list }), ...(o && { rev: o.rev }), ...(bill.ship && { ship: { ...bill.ship, packages: Number(bill.ship.packages) || 1, cod: bill.ship.cod ? sum.due - payment.amount : 0 } }) }, { key: bill.req });
+    if (doc.total !== sum.total) toast(`Phiếu này đã được lưu trước đó thành ${doc.number}. Kiểm tra lại trước khi bán tiếp.`, 'error');
     const ship = doc.shipments[0]; const paper = <Till doc={doc} cash={o?.paid ? null : cash} config={config} />;
     setDone({ title: isOrder ? `Đã đặt hàng ${doc.number}` : ship ? `Đã tạo vận đơn ${ship.number}` : `Đã bán ${doc.number}`,
       big: cash.change > 0 ? ['Tiền thối', cash.change] : ship?.cod_pending ? ['Thu hộ khi giao', ship.cod_pending] : doc.remaining > 0 ? [isOrder ? 'Còn phải trả' : 'Khách còn nợ', doc.remaining] : ['Đã thu', doc.paid],
@@ -147,14 +149,14 @@ export default function Pos({ config, toast }) {
       <button className="icon-btn" aria-label="Mở phiếu mới" title="Mở phiếu mới (F6)" disabled={bills.length >= MAX_BILLS} onClick={() => addBill('sale')}><Icon name="plus" size={18} /></button>
       <Burger groups={[
         [chosenWh, chosenStaff],
-        [['order', 'Chứng từ gần đây', () => setDialog('invoice')], ['undo', 'Khách trả hàng', () => setDialog('pick-return')], ['print', 'In phiếu tạm tính', () => print(<Till draft doc={draftDoc()} config={config} />), '', !hasLines], ['box', 'In phiếu nhặt hàng', () => print(<PickSlip doc={draftDoc()} config={config} />), '', !hasLines]],
+        [['order', 'Chứng từ gần đây', () => setDialog('invoice')], ['undo', 'Khách trả hàng', () => setDialog('pick-return')], ...(config.shifts === 'off' ? [] : [['money', 'Ca làm việc', () => setDialog('shift')]]), ['print', 'In phiếu tạm tính', () => print(<Till draft doc={draftDoc()} config={config} />), '', !hasLines], ['box', 'In phiếu nhặt hàng', () => print(<PickSlip doc={draftDoc()} config={config} />), '', !hasLines]],
         [['sliders', 'Tùy chọn', () => setDialog('options')], ['keyboard', 'Phím tắt', () => setDialog('keys')], ['home', 'Về quản lý', () => navigate('/')]]]} />
     </header>
 
     {isReturn && step === 'cart' ? <ReturnPane key={bill.key} bill={bill} patch={patch} config={config} warehouse={warehouse} staff={staff} payRef={returnNow} onDone={returned} aside={<header className="panel-head"><h2>Hoàn tiền</h2>{closeSide}</header>} />
       : <><section className="pos-main" aria-label="Hàng khách mua">
         {error && <p className="form-error">{error}</p>}
-        <div className="bill-sheet">{!isReturn && <Lines lines={lines} config={config} settings={settings} onSet={setLine} onRemove={remove} checkStock={checkStock} />}</div>
+        <div className="bill-sheet">{!isReturn && <Lines lines={lines} noGoods={stock?.length === 0} config={config} settings={settings} onSet={setLine} onRemove={remove} checkStock={checkStock} />}</div>
         {settings.cards && !isReturn && <QuickPick items={stock} picked={picked} canPick={canPick} priceOf={priceOf} onAdd={add} showStock={settings.stock} config={config} />}
       </section>
       <aside className="pos-cart" aria-label="Thanh toán">
@@ -191,6 +193,7 @@ export default function Pos({ config, toast }) {
 
     {dialog === 'customer' && <CustomerForm config={config} onClose={() => setDialog('')} onSaved={async (id) => { setDialog(''); const list = await api('/api/customers'); reloadCustomers(); setCustomer(id, list); }} />}
     {['invoice', 'pick-return'].includes(dialog) && <Recent first="invoice" returning={dialog === 'pick-return'} config={config} onClose={() => setDialog('')} onReturn={openReturn} onProcess={openOrder} onPrint={(d) => print(<Till doc={d} config={config} />)} />}
+    {dialog === 'shift' && <MyShift config={config} toast={toast} onClose={() => setDialog('')} />}
     {dialog === 'options' && <Options settings={settings} onChange={setSettings} onClose={() => setDialog('')} />}
     {dialog === 'keys' && <Shortcuts onClose={() => setDialog('')} />}
     {slip}

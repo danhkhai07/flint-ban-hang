@@ -6,7 +6,7 @@ import { createSales } from '../sales.js';
 import { createEngine } from '../kho/engine.js';
 
 const json = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url)));
-const config = json('banhang.config.json'); const seed = json('seed/demo.json');
+const config = json('test/config.json'); const seed = json('seed/demo.json');
 function app(over = {}, { demo = false, db = new DatabaseSync(':memory:') } = {}) {
   const engine = createSales({ db, config: { ...config, ...over }, seed, demoEnabled: demo });
   const call = (method, url, body = {}) => { const u = new URL(url, 'http://x'); return engine.handle(method, u.pathname, u.searchParams, body).body; };

@@ -213,7 +213,7 @@ td > .badge:first-child, dd > .badge:first-child { margin-left: 0; }
   .form-grid, .pay-form { grid-template-columns: 1fr; }
   .toolbar > * { flex: 1 1 100%; max-width: none; }
   .segmented { overflow-x: auto; }
-  .brand span { display: none; }
+  .brand img + span { display: none; }
 }
 
 /* filter bar */

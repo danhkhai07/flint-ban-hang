@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { api, useApi, fmtMoney, fmtQty, fmtDay, normalize, bookPrice } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, FilterBar, MoneyInput, Photo } from '../ui.jsx';
+import { api, can, useApi, fmtMoney, fmtQty, fmtDay, normalize, bookPrice } from '../lib.js';
+import { PageHead, Modal, Field, Badge, Empty, FilterBar, MoneyInput, Photo, More } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 
 const percentText = (p) => p ? `${p > 0 ? 'tăng' : 'giảm'} ${fmtQty(Math.abs(p))}% so với giá bán` : 'bằng giá bán';
@@ -24,6 +24,7 @@ function BookForm({ book, config, customers, onClose, onSaved }) {
 }
 
 export default function PriceBooks({ config, toast }) {
+  const [shown, setShown] = useState(200);
   const { data: books, reload } = useApi('/api/price-books'); const { data: items, error } = useApi('/api/items'); const { data: customers } = useApi('/api/customers');
   const [chosen, setChosen] = useState(''); const [editing, setEditing] = useState(null); const [q, setQ] = useState(''); const [f, setF] = useState({ category: '', own: '' }); const [draft, setDraft] = useState(null); const [busy, setBusy] = useState(false);
   const book = books?.find((b) => b.id === chosen) ?? books?.[0]; const prices = draft ?? book?.prices ?? {};
@@ -43,10 +44,10 @@ export default function PriceBooks({ config, toast }) {
           <div className="page-actions"><button className="button" onClick={() => setEditing(book)}>Sửa điều kiện</button><button className="icon-btn" aria-label="Xóa bảng giá" onClick={remove}><Icon name="trash" /></button></div></div>
         <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên hàng" values={f} onChange={setF} fields={[{ key: 'own', label: 'Giá riêng', type: 'segmented', options: [['yes', 'Đã đặt giá riêng'], ['no', 'Theo tỷ lệ']] }, { key: 'category', label: 'Nhóm hàng', type: 'select', options: [...new Set((items ?? []).map((i) => i.category).filter(Boolean))].map((c) => [c, c]) }]} />
         {error && <p className="form-error">{error}</p>}
-        <div className="table-wrap card flush"><table className="table t-price"><thead><tr><th>Hàng</th><th className="num">Giá vốn</th><th className="num">Giá bán</th><th className="num">Giá trong bảng</th></tr></thead>
-          <tbody>{rows.map((i) => { const own = prices[i.id]; const price = own ?? auto(i); return <tr key={i.id}><td><div className="cell-item"><Photo item={i} config={config} /><div><b>{i.name}</b><small>{i.code}</small></div></div></td><td className="num muted">{fmtMoney(i.cost)}</td><td className="num">{fmtMoney(i.price)}</td>
+        <div className="table-wrap card flush"><table className="table t-price"><thead><tr><th>Hàng</th>{can('cost') && <th className="num">Giá vốn</th>}<th className="num">Giá bán</th><th className="num">Giá trong bảng</th></tr></thead>
+          <tbody>{rows.slice(0, shown).map((i) => { const own = prices[i.id]; const price = own ?? auto(i); return <tr key={i.id}><td><div className="cell-item"><Photo item={i} config={config} /><div><b>{i.name}</b><small>{i.code}</small></div></div></td>{can('cost') && <td className="num muted">{fmtMoney(i.cost)}</td>}<td className="num">{fmtMoney(i.price)}</td>
             <td className="num"><div className="price-cell">{own !== undefined && <button className="icon-btn" aria-label={'Bỏ giá riêng ' + i.name} title="Quay về theo tỷ lệ" onClick={() => setPrice(i.id, null)}><Icon name="undo" size={16} /></button>}<MoneyInput className={'num-input wide' + (own !== undefined ? ' own' : '')} value={price} aria-label={'Giá ' + i.name} onChange={(v) => setPrice(i.id, v)} /></div>{price < i.cost && <small className="text-danger">thấp hơn giá vốn</small>}</td></tr>; })}</tbody></table>
-          {items && !rows.length && <Empty>Không có hàng phù hợp.</Empty>}</div>
+          {items && !rows.length && <Empty>Không có hàng phù hợp.</Empty>}<More shown={Math.min(shown, rows.length)} count={rows.length} onMore={() => setShown(shown + 300)} /></div>
         {draft && <div className="save-bar card"><span>Giá vừa sửa chưa được lưu.</span><button className="button" onClick={() => setDraft(null)}>Bỏ thay đổi</button><button className="button primary" disabled={busy} onClick={save}>Lưu bảng giá</button></div>}
       </section></div>}
     {editing && <BookForm book={editing === 'new' ? null : editing} config={config} customers={customers ?? []} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); setChosen(id); reload(); toast('Đã lưu bảng giá.'); }} />}

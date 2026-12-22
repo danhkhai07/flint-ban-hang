@@ -17,6 +17,7 @@ export default function Debts({ config, toast }) {
   const [q, setQ] = useState(''); const [f, setF] = useState({ age: '', group: '', limit: false });
   const [viewing, setViewing] = useState(null); const [pay, setPay] = useState(null);
   const prepaid = (c) => c.credit + c.deposits;
+  const used = (c) => prepaid(c) - Math.max(0, -c.receivable); // the part that already pays for something owed
   const rows = (data ?? []).filter((c) => (c.receivable !== 0 || c.overdue > 0) && (!f.age || (f.age === 'prepaid' ? prepaid(c) > 0 : c.aging[f.age] > 0)) && (!f.group || c.group_id === f.group)
     && (!f.limit || (c.credit_limit > 0 && c.receivable > c.credit_limit)) && normalize(`${c.code} ${c.name} ${c.phone} ${c.phone.replace(/\s/g, '')}`).includes(normalize(q)))
     .sort((a, b) => b.overdue - a.overdue || b.receivable - a.receivable);
@@ -26,7 +27,7 @@ export default function Debts({ config, toast }) {
     <PageHead title="Thu tiền và công nợ">
       {can('reports') && <button className="button" onClick={() => downloadCsv('/api/debts.csv', 'cong-no-khach.csv')}>Xuất Excel</button>}<button className="button primary" onClick={() => setPay('any')}>Thu tiền khách</button></PageHead>
     <List name="l-debt" rows={data && rows} error={error} onOpen={(c) => setViewing(c.id)}
-      head={rows.length > 0 && <div className="debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => Math.max(0, c.receivable)))}<small> {config.currency.symbol}</small></strong>{total(prepaid) > 0 && <small>khách trả trước {fmtMoney(total(prepaid))}</small>}</div>
+      head={rows.length > 0 && <div className="debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => Math.max(0, c.receivable)))}<small> {config.currency.symbol}</small></strong>{total(used) > 0 && <small>đã trừ {fmtMoney(total(used))} khách trả trước</small>}</div>
         <div className="debt-ages"><AgeBar aging={aging} /><dl>{BUCKETS.map(([k, l]) => <div key={k} className={aging[k] ? '' : 'zero'}><dt><i className={'age-' + k} />{l}</dt><dd>{fmtMoney(aging[k])}</dd></div>)}</dl></div></div>}
       search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã', values: f, onChange: setF, fields: [
       { key: 'age', label: 'Tuổi nợ', type: 'segmented', options: [...BUCKETS, ['prepaid', 'Có tiền trả trước']] },

@@ -1,0 +1,280 @@
+import React, { useEffect, useState } from 'react';
+import { api, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, fmtDay, moneyWords, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES } from '../lib.js';
+import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, FilterBar, Combo, dateRange, ymd } from '../ui.jsx';
+import { ReceiptForm, CompanyHead } from './Receipts.jsx';
+import { CustomerForm } from './Customers.jsx';
+
+const BASE = { order: '/don-hang', quote: '/bao-gia' };
+const STAGES = { order: ORDER_STAGES, quote: QUOTE_STAGES };
+
+function DeliverForm({ order, config, onClose, onDone }) {
+  const { data: warehouses } = useApi('/api/warehouses');
+  const [wh, setWh] = useState(order.warehouse_id);
+  const { data: stock } = useApi('/api/stock?warehouse=' + wh);
+  const [lines, setLines] = useState(order.lines.filter((l) => l.left > 0).map((l) => ({ ...l, now: l.left })));
+  const [note, setNote] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const inStock = (l) => stock?.find((s) => s.id === l.item_id)?.qty ?? 0;
+  const short = stock && lines.some((l) => Number(l.now) > inStock(l));
+  async function save() {
+    setBusy(true); setError('');
+    try { await api(`/api/orders/${order.id}/deliver`, 'POST', { warehouse_id: wh, note, lines: lines.map((l) => ({ item_id: l.item_id, qty: Number(l.now) || 0 })) }); onDone(); }
+    catch (e) { setError(e.message); setBusy(false); }
+  }
+  return <Modal wide title={`Xuất kho cho ${order.number}`} onClose={onClose}
+    footer={<><button className="button" onClick={onClose}>Bỏ qua</button><button className="button primary" disabled={busy || short} onClick={save}>Xuất kho</button></>}>
+    <div className="form-grid">
+      <Field label={'Xuất từ ' + config.labels.warehouse.toLowerCase()}><select value={wh} onChange={(e) => setWh(e.target.value)}>{warehouses?.filter((w) => w.active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+      <Field label="Ghi chú phiếu xuất"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Người giao, biển số xe…" /></Field>
+    </div>
+    <div className="table-wrap" style={{ marginTop: 14 }}><table className="table lines"><thead><tr><th>Hàng</th><th className="num">Còn phải giao</th><th className="num">Tồn kho</th><th className="num">Giao lần này</th></tr></thead>
+      <tbody>{lines.map((l, i) => { const over = stock && Number(l.now) > inStock(l); return <tr key={l.id}><td><b>{l.code}</b> {l.name} <span className="muted">({l.unit})</span></td><td className="num">{fmtQty(l.left)}</td>
+        <td className={'num ' + (over ? 'text-danger' : 'muted')}>{fmtQty(inStock(l))}</td>
+        <td className="num"><input type="number" className={'num-input' + (over || Number(l.now) > l.left ? ' invalid' : '')} min="0" max={l.left} step={qtyStep()} value={l.now} aria-label={'Giao ' + l.code}
+          onChange={(e) => setLines(lines.map((x, j) => j === i ? { ...x, now: e.target.value } : x))} /></td></tr>; })}</tbody></table></div>
+    {short && <p className="notice">Không đủ tồn ở kho này. <button type="button" className="linkish" onClick={() => setLines(lines.map((l) => ({ ...l, now: Math.max(0, Math.min(l.left, inStock(l))) })))}>Chỉ giao phần có sẵn</button></p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </Modal>;
+}
+
+function CancelForm({ doc, onClose, onDone }) {
+  const [reason, setReason] = useState(''); const [error, setError] = useState('');
+  async function save(e) { e.preventDefault(); try { await api(`/api/orders/${doc.id}/cancel`, 'POST', { reason }); onDone(); } catch (x) { setError(x.message); } }
+  return <Modal title={`Hủy ${doc.number}?`} onClose={onClose} footer={<><button className="button" onClick={onClose}>Không hủy</button><button className="button danger" form="cancel-form">Hủy đơn</button></>}>
+    <form id="cancel-form" onSubmit={save}>
+      <p className="muted" style={{ marginBottom: 12 }}>{doc.deliveries.length > 0 && 'Hàng đã xuất sẽ được hoàn về kho. '}{doc.paid > 0 && 'Tiền đã thu được giữ lại thành tiền khách trả trước, có thể trừ vào đơn khác hoặc hoàn lại. '}Đơn đã hủy không mở lại được.</p>
+      <Field label="Lý do hủy"><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </form></Modal>;
+}
+
+export function SalesDetail({ kind, id, config, onClose, onChanged, toast }) {
+  const { data: d, error, reload } = useApi(`/api/${kind}s/${id}`);
+  const [sub, setSub] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const label = config.labels[kind]; const isOrder = kind === 'order';
+  const done = (text) => { setSub(null); reload(); onChanged(); toast(text); };
+  async function act(action, text, ask) {
+    if (ask && !window.confirm(ask)) return;
+    setBusy(true); setErr('');
+    try {
+      if (action === 'delete') { await api(`/api/${kind}s/${id}`, 'DELETE'); onChanged(); onClose(); toast(text); return; }
+      const out = await api(`/api/${kind}s/${id}/${action}`, 'POST', {});
+      if (action === 'convert') { toast(`Đã tạo ${out.number} từ báo giá. Kiểm tra lại rồi xác nhận.`); navigate(`${BASE.order}/${out.id}/sua`); return; }
+      done(text);
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+  const editable = d && (d.status === 'draft' || (kind === 'quote' && d.status === 'sent'));
+  const open = d && isOrder && d.status === 'confirmed'; const pct = d?.total ? Math.round(d.paid / d.total * 100) : 100;
+  const showDelivered = isOrder && d?.deliveries.length > 0;
+  return <><Modal wide title={d ? `${label} ${d.number}` : 'Đang tải…'} onClose={onClose} footer={d && <>
+    <button className="button" onClick={() => window.print()}>In {label.toLowerCase()}</button>
+    {d.status === 'draft' && <button className="button danger" disabled={busy} onClick={() => act('delete', 'Đã xóa bản nháp.', 'Xóa bản nháp này?')}>Xóa</button>}
+    {open && <button className="button danger" onClick={() => setSub('cancel')}>Hủy đơn</button>}
+    {open && !d.deliveries.length && <button className="button" disabled={busy} onClick={() => act('reopen', 'Đã mở lại đơn để sửa.')}>Mở lại để sửa</button>}
+    {editable && <button className="button" onClick={() => navigate(`${BASE[kind]}/${d.id}/sua`)}>Sửa</button>}
+    {kind === 'quote' && <>
+      {['sent', 'expired'].includes(d.stage) && <button className="button danger" disabled={busy} onClick={() => act('reject', 'Đã ghi nhận khách từ chối.')}>Khách từ chối</button>}
+      {d.status === 'draft' && <button className="button" disabled={busy} onClick={() => act('send', 'Đã đánh dấu đã gửi khách.')}>Đánh dấu đã gửi</button>}
+      {(editable || (d.status === 'accepted' && d.orders.every((o) => o.status === 'cancelled'))) && <button className="button primary" disabled={busy} onClick={() => act('convert')}>Chuyển thành đơn</button>}</>}
+    {isOrder && d.status === 'draft' && <button className="button primary" disabled={busy} onClick={() => act('confirm', 'Đã xác nhận đơn, hàng được giữ cho khách.')}>Xác nhận đơn</button>}
+    {open && d.remaining > 0 && <button className={'button' + (d.stage === 'delivered' ? ' primary' : '')} onClick={() => setSub('pay')}>Thu tiền</button>}
+    {open && d.stage !== 'delivered' && <button className="button primary" onClick={() => setSub('deliver')}>Xuất kho</button>}
+  </>}>
+    {error && <p className="form-error">{error}</p>}
+    {d && <div className="printable"><CompanyHead config={config} />
+      <div className="print-only print-head"><h2>{label.toUpperCase()}</h2><p>Số: {d.number} · Ngày {fmtDate(d.occurred_at)}{d.valid_until && ` · Có hiệu lực đến ${fmtDay(d.valid_until)}`}</p></div>
+      {open && <ol className="progress no-print">
+        <li className="done"><b>Đã xác nhận</b>{d.expected_at ? 'Hẹn giao ' + fmtDay(d.expected_at) : 'Chưa hẹn ngày giao'}</li>
+        <li className={d.stage === 'delivered' ? 'done' : d.stage === 'partial' ? 'now' : ''}><b>{d.stage === 'delivered' ? 'Đã giao đủ' : d.stage === 'partial' ? 'Giao một phần' : 'Chờ xuất kho'}</b>{d.deliveries.length ? `${d.deliveries.length} phiếu xuất` : d.warehouse_name}</li>
+        <li className={d.payment === 'paid' ? 'done' : d.paid ? 'now' : ''}><b>{PAYMENT[d.payment]}</b>{d.payment === 'paid' ? fmtMoney(d.paid) : `${pct}% · còn ${fmtMoney(d.remaining)}`}</li>
+      </ol>}
+      <dl className="facts">
+        <div><dt>{config.labels.customer}</dt><dd><Link to={'/khach-hang?open=' + d.customer_id}>{d.customer.name}</Link></dd></div>
+        <div><dt>Điện thoại</dt><dd>{d.customer.phone || '—'}</dd></div>
+        <div className="no-print"><dt>Trạng thái</dt><dd><Badge tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</Badge>{d.late_days > 0 && <Badge tone="red">Nợ trễ {d.late_days} ngày</Badge>}</dd></div>
+        <div className="no-print"><dt>Thời gian</dt><dd>{fmtDateTime(d.occurred_at)}</dd></div>
+        {d.valid_until && <div className="no-print"><dt>Hiệu lực đến</dt><dd>{fmtDay(d.valid_until)}</dd></div>}
+        {isOrder && d.outstanding > 0 && <div><dt>Hạn thanh toán</dt><dd>{fmtDay(d.due)}</dd></div>}
+        <div><dt>Nhân viên bán</dt><dd>{d.salesperson || '—'}</dd></div>
+        <div className="no-print"><dt>Kênh</dt><dd>{d.channel || '—'}</dd></div>
+        {d.quote && <div className="no-print"><dt>Từ báo giá</dt><dd><Link to={'/bao-gia?open=' + d.quote.id}>{d.quote.number}</Link></dd></div>}
+        {d.orders?.length > 0 && <div className="no-print"><dt>{config.labels.order}</dt><dd>{d.orders.map((o) => <Link key={o.id} to={'/don-hang?open=' + o.id}>{o.number} </Link>)}</dd></div>}
+        {d.address && <div className="wide"><dt>Địa chỉ giao</dt><dd>{d.address}</dd></div>}
+        {d.note && <div className="wide"><dt>Ghi chú</dt><dd>{d.note}</dd></div>}
+        {d.stage === 'cancelled' && d.reason && <div className="wide"><dt>Lý do hủy</dt><dd>{d.reason}</dd></div>}
+      </dl>
+      <div className="table-wrap"><table className="table compact">
+        <thead><tr><th>#</th><th>Mã</th><th>Tên</th><th>ĐVT</th><th className="num">Số lượng</th>{showDelivered && <th className="num no-print">Đã giao</th>}<th className="num">Đơn giá</th><th className="num">CK</th><th className="num">Thành tiền</th></tr></thead>
+        <tbody>{d.lines.map((l, i) => <tr key={l.id}><td className="muted">{i + 1}</td><td><b>{l.code}</b></td>
+          <td>{l.name}{open && l.left > 0 && l.left > l.stock && <span className="no-print"><Badge tone="red">Thiếu {fmtQty(l.left - Math.max(0, l.stock))}</Badge></span>}</td><td>{l.unit}</td>
+          <td className="num">{fmtQty(l.qty)}</td>{showDelivered && <td className={'num no-print ' + (l.left > 0 ? 'text-warn' : 'text-green')}>{fmtQty(l.delivered)}</td>}
+          <td className="num">{fmtMoney(l.unit_price)}</td><td className="num">{l.discount_pct ? fmtQty(l.discount_pct) + '%' : ''}</td><td className="num">{fmtMoney(l.amount)}</td></tr>)}</tbody></table></div>
+      <dl className="totals">
+        <div><dt>Tiền hàng</dt><dd>{fmtMoney(d.subtotal)}</dd></div>
+        {d.discount > 0 && <div><dt>Giảm giá</dt><dd>−{fmtMoney(d.discount)}</dd></div>}
+        {d.tax_rate > 0 && <div><dt>VAT {d.tax_rate}%</dt><dd>{fmtMoney(d.tax)}</dd></div>}
+        {d.fee > 0 && <div><dt>{config.labels.fee}</dt><dd>{fmtMoney(d.fee)}</dd></div>}
+        <div className="strong"><dt>Tổng cộng</dt><dd>{fmtMoney(d.total)} {config.currency.symbol}</dd></div>
+        {isOrder && d.paid > 0 && <><div><dt>Đã thu</dt><dd className="text-green">{fmtMoney(d.paid)}</dd></div><div><dt>Còn phải thu</dt><dd>{fmtMoney(d.remaining)}</dd></div></>}
+        {isOrder && config.showProfit && d.deliveries.length > 0 && <div className="no-print muted"><dt>Lãi gộp phần đã giao</dt><dd>{fmtMoney(d.revenue - d.cost)}</dd></div>}
+      </dl>
+      {config.currency.code === 'VND' && <p className="print-only" style={{ marginTop: 10 }}>Bằng chữ: <i>{moneyWords(d.total)}</i></p>}
+      {kind === 'quote' && config.quoteTerms && <p className="muted small" style={{ marginTop: 10 }}>{config.quoteTerms}</p>}
+      <div className="print-only signatures"><div>Người lập</div><div /><div>{isOrder ? 'Khách hàng' : 'Khách xác nhận'}</div></div>
+      {isOrder && d.deliveries.length > 0 && <div className="no-print"><h3>Phiếu xuất kho</h3><div className="table-wrap"><table className="table compact"><tbody>{d.deliveries.map((x) => <tr key={x.id}><td><Link to={'/xuat-kho?open=' + x.id}>{x.number}</Link></td>
+        <td>{fmtDateTime(x.occurred_at)}</td><td>{x.warehouse_name}</td><td className="num">{fmtMoney(x.amount)}</td></tr>)}</tbody></table></div></div>}
+      {isOrder && (d.receipts.length > 0 || d.paid > 0) && <div className="no-print"><h3>Đã thu</h3><div className="table-wrap"><table className="table compact"><tbody>{d.receipts.map((x) => <tr key={x.id}><td><Link to={'/thu-tien?open=' + x.id}>{x.number}</Link></td>
+        <td>{fmtDateTime(x.occurred_at)}</td><td>{x.method} {x.note && <span className="muted">{x.note}</span>}</td><td className="num text-green">{fmtMoney(x.amount)}</td></tr>)}
+        {(() => { const own = d.receipts.reduce((s, x) => s + x.amount, 0); return d.paid > own && <tr><td colSpan={3} className="muted">Trừ từ tiền khách trả chung</td><td className="num text-green">{fmtMoney(d.paid - own)}</td></tr>; })()}</tbody></table></div></div>}
+    </div>}
+    {err && <p className="form-error" role="alert">{err}</p>}
+  </Modal>
+  {sub === 'deliver' && <DeliverForm order={d} config={config} onClose={() => setSub(null)} onDone={() => done('Đã xuất kho, tồn kho và công nợ đã cập nhật.')} />}
+  {sub === 'pay' && <ReceiptForm config={config} customerId={d.customer_id} order={d} onClose={() => setSub(null)} onSaved={(r) => done(`Đã lưu ${r.number}.`)} />}
+  {sub === 'cancel' && <CancelForm doc={d} onClose={() => setSub(null)} onDone={() => done('Đã hủy đơn.')} />}</>;
+}
+
+export function SalesList({ kind, config, toast }) {
+  const query = new URLSearchParams(useLocation().split('?')[1]); const openId = query.get('open'); const initial = query.get('stage') ?? '';
+  const isOrder = kind === 'order'; const label = config.labels[kind];
+  const [q, setQ] = useState(''); const [f, setF] = useState({ time: null, stage: initial, payment: '', customer: '', salesperson: '', channel: '', warehouse: '' });
+  const [open, setOpen] = useState(openId);
+  useEffect(() => setOpen(openId), [openId]);
+  useEffect(() => { if (initial) setF((x) => ({ ...x, stage: initial })); }, [initial]);
+  const { data: customers } = useApi('/api/customers'); const { data: warehouses } = useApi('/api/warehouses');
+  const [from, to] = dateRange(f.time);
+  const params = new URLSearchParams(Object.entries({ ...f, time: '', q, from, to }).filter(([, v]) => v)).toString();
+  const { data, error, reload } = useApi(`/api/${kind}s?${params}`);
+  const fields = [
+    { key: 'time', label: 'Thời gian', type: 'daterange' },
+    { key: 'stage', label: 'Trạng thái', type: 'segmented', options: [...(isOrder ? [['open', 'Cần giao']] : []), ...Object.entries(STAGES[kind])] },
+    ...(isOrder ? [{ key: 'payment', label: 'Thanh toán', type: 'segmented', options: [...Object.entries(PAYMENT), ['late', 'Nợ quá hạn']] }] : []),
+    { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
+    { key: 'salesperson', label: 'Nhân viên bán', type: 'select', options: config.salespeople.map((s) => [s, s]) },
+    { key: 'channel', label: 'Kênh bán', type: 'select', options: config.channels.map((s) => [s, s]) },
+    ...(isOrder ? [{ key: 'warehouse', label: config.labels.warehouse, type: 'select', options: (warehouses ?? []).map((w) => [w.id, w.name]) }] : []),
+  ];
+  const sym = config.currency.symbol;
+  return <>
+    <PageHead title={label} sub={data ? `${data.count} ${label.toLowerCase()} · ${fmtMoney(data.total)} ${sym}${isOrder ? ` · khách còn nợ ${fmtMoney(data.outstanding)} ${sym}` : ''}` : ''}>
+      {isOrder && <button className="button" onClick={() => downloadCsv('/api/orders.csv?' + params, 'don-hang.csv')}>Xuất Excel (CSV)</button>}
+      <Link className="button primary" to={BASE[kind] + '/moi'}>+ Tạo {label.toLowerCase()}</Link></PageHead>
+    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo số, khách, SĐT, ghi chú" values={f} onChange={setF} fields={fields} />
+    {error && <p className="form-error">{error}</p>}
+    <div className="table-wrap card flush"><table className="table">
+      <thead><tr><th>Số</th><th>Ngày</th><th>{config.labels.customer}</th><th>Nhân viên</th><th className="num">Tổng</th>{isOrder && <th className="num">Còn phải thu</th>}<th>{isOrder ? 'Giao hàng' : 'Trạng thái'}</th><th>{isOrder ? 'Thanh toán' : 'Hiệu lực đến'}</th></tr></thead>
+      <tbody>{data?.rows.map((d) => <tr key={d.id} className="clickable" onClick={() => setOpen(d.id)}>
+        <td><b>{d.number}</b>{d.note && <div className="muted small clip">{d.note}</div>}</td><td>{fmtDate(d.occurred_at)}</td><td>{d.customer_name}<div className="muted small">{d.customer_phone}</div></td>
+        <td className="nowrap">{d.salesperson}<div className="muted small">{d.channel}</div></td><td className="num">{fmtMoney(d.total)}</td>{isOrder && <td className="num">{d.stage === 'draft' || d.stage === 'cancelled' ? '' : fmtMoney(d.remaining)}</td>}
+        <td><Badge tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</Badge></td>
+        <td>{isOrder ? d.payment && d.stage !== 'draft' && <><Badge tone={TONES[d.payment]}>{PAYMENT[d.payment]}</Badge>{d.late_days > 0 && <div className="text-danger small">Trễ {d.late_days} ngày</div>}</> : fmtDay(d.valid_until)}</td></tr>)}</tbody></table>
+      {data && !data.count && <Empty>Không có {label.toLowerCase()} phù hợp. <Link to={BASE[kind] + '/moi'}>Tạo mới</Link></Empty>}
+      {data && data.count > data.rows.length && <p className="muted small" style={{ padding: 12 }}>Đang hiện {data.rows.length} dòng mới nhất, lọc thêm để xem phần còn lại.</p>}</div>
+    {open && <SalesDetail key={open} kind={kind} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate(BASE[kind]); }} />}
+  </>;
+}
+
+export function SalesForm({ kind, id, config, toast }) {
+  const isOrder = kind === 'order'; const label = config.labels[kind];
+  const { data: warehouses } = useApi('/api/warehouses'); const { data: customers, reload: reloadCustomers } = useApi('/api/customers');
+  const { data: existing, error: loadError } = useApi(id ? `/api/${kind}s/${id}` : null);
+  const [doc, setDoc] = useState(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false);
+  const [pay, setPay] = useState({ amount: 0, method: config.paymentMethods[0] });
+  const { data: stock } = useApi(doc?.warehouse_id ? '/api/sales/stock?warehouse=' + doc.warehouse_id : null);
+  const groupPct = (c) => config.customerGroups.find((g) => g.id === c?.group_id)?.discount ?? 0;
+
+  useEffect(() => {
+    if (doc) return;
+    if (id && existing) setDoc({ ...existing, occurred_at: toLocalInput(existing.occurred_at) });
+    if (!id && warehouses && customers) {
+      const c = customers.find((x) => x.id === new URLSearchParams(window.location.search).get('customer'));
+      setDoc({ customer_id: c?.id ?? '', address: c?.address ?? '', term_days: c?.term_days ?? config.defaultTermDays ?? 0, warehouse_id: warehouses.find((w) => w.active)?.id ?? '', salesperson: '', channel: config.channels[0] ?? '', note: '',
+        discount: 0, tax_rate: config.defaultTaxRate ?? 0, fee: 0, expected_at: '', valid_until: ymd(new Date(Date.now() + (config.quoteValidDays ?? 7) * 864e5)), occurred_at: toLocalInput(), lines: [] });
+    }
+  }, [existing, warehouses, customers]);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'F3') { e.preventDefault(); document.getElementById('item-picker')?.focus(); } };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (loadError) return <p className="form-error">{loadError}</p>;
+  if (!doc) return <p className="muted">Đang tải…</p>;
+  if (id && !(doc.status === 'draft' || (!isOrder && doc.status === 'sent'))) return <p className="form-error">{label} này đã chốt, không sửa được. <Link to={`${BASE[kind]}?open=${id}`}>Xem {doc.number}</Link></p>;
+  const set = (k, v) => setDoc((d) => ({ ...d, [k]: v }));
+  const setLine = (i, k, v) => setDoc((d) => ({ ...d, lines: d.lines.map((l, j) => j === i ? { ...l, [k]: v } : l) }));
+  const customer = customers?.find((c) => c.id === doc.customer_id);
+  function pickCustomer(cid, list = customers) {
+    const c = list.find((x) => x.id === cid); const before = groupPct(customer); const after = groupPct(c);
+    // the group discount follows the customer, but a discount typed by hand stays
+    setDoc((d) => ({ ...d, customer_id: cid, address: !d.address || d.address === customer?.address ? c.address : d.address, term_days: c.term_days, lines: d.lines.map((l) => Number(l.discount_pct) === before ? { ...l, discount_pct: after } : l) }));
+  }
+  const amount = (l) => Math.round((Number(l.qty) || 0) * l.unit_price * (1 - (Number(l.discount_pct) || 0) / 100));
+  const subtotal = doc.lines.reduce((s, l) => s + amount(l), 0); const discount = Math.min(doc.discount, subtotal);
+  const tax = Math.round((subtotal - discount) * doc.tax_rate / 100); const total = subtotal - discount + tax + doc.fee;
+  const available = (l) => stock?.find((s) => s.id === l.item_id)?.available ?? 0; const onHand = (l) => stock?.find((s) => s.id === l.item_id)?.qty ?? 0;
+  const short = isOrder && stock && doc.lines.some((l) => Number(l.qty) > onHand(l));
+  const debtAfter = (customer?.receivable ?? 0) + total - pay.amount; const overLimit = isOrder && customer?.credit_limit > 0 && config.creditLimit !== 'off' && debtAfter > customer.credit_limit;
+
+  async function save(action) {
+    setBusy(true); setError('');
+    try {
+      const { customer_id, address, term_days, warehouse_id, salesperson, channel, note, tax_rate, fee, expected_at, valid_until, occurred_at } = doc;
+      const out = await api(`/api/${kind}s${id ? '/' + id : ''}`, id ? 'PUT' : 'POST', { customer_id, address, term_days, warehouse_id, salesperson, channel, note, tax_rate, fee, expected_at, valid_until, discount, action,
+        occurred_at: new Date(occurred_at).toISOString(), ...(isOrder && action !== 'draft' && pay.amount > 0 && { pay }),
+        lines: doc.lines.map(({ item_id, qty, unit_price, discount_pct }) => ({ item_id, qty, unit_price, discount_pct: Number(discount_pct) || 0 })) });
+      toast({ draft: `Đã lưu nháp ${out.number}.`, send: `Đã lưu ${out.number}, trạng thái đã gửi.`, confirm: `${out.number} đã xác nhận, hàng được giữ cho khách.`, deliver: `${out.number} đã xuất kho, tồn kho và công nợ đã cập nhật.` }[action]);
+      navigate(`${BASE[kind]}?open=${out.id}`);
+    } catch (e) { setError(e.message); setBusy(false); }
+  }
+  const ready = !busy && doc.lines.length > 0 && doc.customer_id;
+  return <>
+    <PageHead title={(id ? 'Sửa ' : 'Tạo ') + label.toLowerCase() + (doc.number ? ' ' + doc.number : '')}><Link className="button" to={BASE[kind] + (id ? '?open=' + id : '')}>Quay lại</Link></PageHead>
+    <div className="doc-form">
+      <section className="card lines-card">
+        <ItemPicker sale warehouseId={doc.warehouse_id} exclude={doc.lines.map((l) => l.item_id)} onPick={(item) => setDoc((d) => ({ ...d, lines: [...d.lines, {
+          item_id: item.id, code: item.code, name: item.name, unit: item.unit, qty: 1, unit_price: item.price, discount_pct: groupPct(customer) }] }))} />
+        {doc.lines.length ? <div className="table-wrap"><table className="table lines">
+          <thead><tr><th>#</th><th>Hàng</th><th className="num">Bán được</th><th className="num">Số lượng</th><th className="num">Đơn giá</th><th className="num">CK %</th><th className="num">Thành tiền</th><th /></tr></thead>
+          <tbody>{doc.lines.map((l, i) => { const over = stock && Number(l.qty) > available(l); return <tr key={l.item_id}><td className="muted">{i + 1}</td><td className="line-name"><b>{l.code}</b> {l.name} <span className="muted">({l.unit})</span></td>
+            <td className={'num ' + (over ? 'text-danger' : 'muted')} title={stock ? `Tồn ${fmtQty(onHand(l))}, đã giữ cho đơn khác ${fmtQty(onHand(l) - available(l))}` : ''}>{fmtQty(available(l))}</td>
+            <td className="num"><input className={'num-input' + (over ? ' invalid' : '')} type="number" min="0" step={qtyStep()} value={l.qty} aria-label={'Số lượng ' + l.code} onChange={(e) => setLine(i, 'qty', e.target.value)} /></td>
+            <td className="num"><MoneyInput className="num-input wide" value={l.unit_price} aria-label={'Đơn giá ' + l.code} onChange={(v) => setLine(i, 'unit_price', v)} /></td>
+            <td className="num"><input className="num-input pct" type="number" min="0" max="100" step="0.5" value={l.discount_pct} aria-label={'Chiết khấu ' + l.code} onChange={(e) => setLine(i, 'discount_pct', e.target.value)} /></td>
+            <td className="num">{fmtMoney(amount(l))}</td><td><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}>✕</button></td></tr>; })}</tbody></table></div>
+          : <Empty>Tìm và chọn {config.labels.itemShort} ở ô phía trên để thêm vào {label.toLowerCase()}.</Empty>}
+        {short && <p className="notice">Kho đang chọn không đủ hàng cho đơn này. Bạn vẫn xác nhận đơn được, rồi xuất từng phần khi có hàng.</p>}
+      </section>
+      <aside className="card side">
+        <div className="field"><span>{config.labels.customer}</span><div className="with-add">
+          <Combo label={config.labels.customer} value={doc.customer_id} placeholder="Tìm theo tên, SĐT" onPick={(v) => pickCustomer(v)} options={(customers ?? []).filter((c) => c.active || c.id === doc.customer_id).map((c) => ({ id: c.id, label: c.name, sub: [c.phone, c.group].filter(Boolean).join(' · ') }))} />
+          <button type="button" className="button" aria-label={'Thêm ' + config.labels.customer.toLowerCase()} onClick={() => setAdding(true)}>+</button></div></div>
+        {customer && <div className="customer-facts"><span>{[customer.group, customer.term_days ? `được nợ ${customer.term_days} ngày` : 'trả ngay'].filter(Boolean).join(', ')}</span>
+          <span>{customer.receivable < 0 ? 'Trả trước' : 'Đang nợ'} <b className={customer.receivable > 0 ? 'text-danger' : ''}>{fmtMoney(Math.abs(customer.receivable))}</b>{customer.overdue > 0 && <span className="text-danger">, quá hạn {fmtMoney(customer.overdue)}</span>}</span></div>}
+        <Field label="Địa chỉ giao"><input value={doc.address} onChange={(e) => set('address', e.target.value)} maxLength={300} /></Field>
+        <div className="pair"><Field label={config.labels.warehouse}><select value={doc.warehouse_id} onChange={(e) => set('warehouse_id', e.target.value)}>{warehouses?.filter((w) => w.active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+          {isOrder ? <Field label="Hẹn giao"><input type="date" value={doc.expected_at} onChange={(e) => set('expected_at', e.target.value)} /></Field> : <Field label="Hiệu lực đến"><input type="date" value={doc.valid_until} onChange={(e) => set('valid_until', e.target.value)} /></Field>}</div>
+        <div className="pair"><Field label="Nhân viên bán"><select value={doc.salesperson} onChange={(e) => set('salesperson', e.target.value)}><option value="">Chưa chọn</option>{config.salespeople.map((s) => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="Kênh bán"><select value={doc.channel} onChange={(e) => set('channel', e.target.value)}><option value="">Chưa chọn</option>{config.channels.map((s) => <option key={s}>{s}</option>)}</select></Field></div>
+        <Field label="Ngày lập"><input type="datetime-local" value={doc.occurred_at} onChange={(e) => set('occurred_at', e.target.value)} /></Field>
+        {isOrder && <Field label="Số ngày được nợ" hint="0 là thanh toán ngay khi giao"><input type="number" min="0" value={doc.term_days} onChange={(e) => set('term_days', e.target.value)} /></Field>}
+        <Field label="Ghi chú"><textarea rows={2} value={doc.note} onChange={(e) => set('note', e.target.value)} maxLength={1000} /></Field>
+        <dl className="totals">
+          <div><dt>Tiền hàng</dt><dd>{fmtMoney(subtotal)}</dd></div>
+          <div><dt>Giảm giá</dt><dd><MoneyInput className="total-input" aria-label="Giảm giá" value={doc.discount} onChange={(v) => set('discount', v)} /></dd></div>
+          {config.taxRates.length > 1 && <div><dt>VAT <select aria-label="Thuế suất VAT" style={{ width: 'auto', minHeight: 30, padding: '2px 6px' }} value={doc.tax_rate} onChange={(e) => set('tax_rate', Number(e.target.value))}>{config.taxRates.map((r) => <option key={r} value={r}>{r}%</option>)}</select></dt><dd>{fmtMoney(tax)}</dd></div>}
+          <div><dt>{config.labels.fee}</dt><dd><MoneyInput className="total-input" aria-label={config.labels.fee} value={doc.fee} onChange={(v) => set('fee', v)} /></dd></div>
+          <div className="strong"><dt>Tổng cộng</dt><dd>{fmtMoney(total)}</dd></div>
+        </dl>
+        {isOrder && <div className="pair"><Field label="Khách trả ngay" hint={total > 0 && <button type="button" className="linkish" onClick={() => setPay({ ...pay, amount: total })}>Trả đủ {fmtMoney(total)}</button>}><MoneyInput value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} /></Field>
+          <Field label="Hình thức"><select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>{config.paymentMethods.map((m) => <option key={m}>{m}</option>)}</select></Field></div>}
+        {overLimit && <p className="notice">Sau đơn này khách nợ {fmtMoney(debtAfter)}, vượt hạn mức {fmtMoney(customer.credit_limit)}.</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {isOrder ? <div className="side-actions">
+          <button className="button primary full" disabled={!ready || short} onClick={() => save('deliver')}>Xác nhận và xuất kho</button>
+          <button className="button" disabled={!ready || pay.amount > 0} title={pay.amount > 0 ? 'Đơn nháp chưa thu tiền được' : ''} onClick={() => save('draft')}>Lưu nháp</button>
+          <button className="button" disabled={!ready} onClick={() => save('confirm')}>Xác nhận đơn</button></div>
+          : <div className="side-actions"><button className="button" disabled={!ready} onClick={() => save('draft')}>Lưu</button><button className="button primary" disabled={!ready} onClick={() => save('send')}>Lưu, đánh dấu đã gửi</button></div>}
+      </aside>
+    </div>
+    {adding && <CustomerForm config={config} onClose={() => setAdding(false)} onSaved={async (cid) => { setAdding(false); const list = await api('/api/customers'); reloadCustomers(); pickCustomer(cid, list); toast('Đã thêm khách.'); }} />}
+  </>;
+}

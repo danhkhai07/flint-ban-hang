@@ -1,0 +1,27 @@
+{
+  "name": "flint-ban-hang",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Module Bán hàng & Đơn hàng (khách, báo giá, đơn, xuất kho, thu tiền, công nợ) của Flint Preset",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:static": "vite build --mode static --outDir dist-static",
+    "start": "node server.mjs",
+    "password": "node scripts/password.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "5.3.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "sql.js": "1.17.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.5"
+  },
+  "engines": {
+    "node": ">=22.23.0"
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "brand": {
+    "name": "Flint Bán hàng",
+    "tagline": "Báo giá, đơn hàng, xuất kho, thu tiền và công nợ khách",
+    "accent": "#0b63ce",
+    "logo": "/flint.svg"
+  },
+  "company": {
+    "name": "Công ty TNHH Vật tư Flint Demo",
+    "address": "128 Nguyễn Trãi, Thanh Xuân, Hà Nội",
+    "phone": "0900 000 000",
+    "taxCode": "0100000000",
+    "bank": "Ngân hàng Demo · 0000 0000 0000"
+  },
+  "labels": {
+    "item": "Hàng hóa",
+    "itemShort": "hàng",
+    "warehouse": "Kho",
+    "supplier": "Nhà cung cấp",
+    "customer": "Khách hàng",
+    "quote": "Báo giá",
+    "order": "Đơn hàng",
+    "fee": "Phí giao hàng"
+  },
+  "currency": {
+    "code": "VND",
+    "symbol": "₫",
+    "decimals": 0
+  },
+  "quantityDecimals": 2,
+  "utcOffsetMinutes": 420,
+  "units": ["Cái", "Chiếc", "Bộ", "Hộp", "Thùng", "Kg", "Lít", "Mét", "Cuộn", "Bao"],
+  "numbering": {
+    "quote": "BG",
+    "order": "DH",
+    "collect": "PT",
+    "refund": "PC",
+    "customer": "KH",
+    "receipt": "PN",
+    "issue": "PX",
+    "transfer": "CK",
+    "count": "KK",
+    "supplier_return": "TH",
+    "item": "HH",
+    "supplier": "NCC",
+    "warehouse": "K"
+  },
+  "customerGroups": [
+    { "id": "retail", "label": "Khách lẻ", "discount": 0 },
+    { "id": "contractor", "label": "Thầu công trình", "discount": 3 },
+    { "id": "dealer", "label": "Đại lý", "discount": 7 }
+  ],
+  "salespeople": ["Minh Anh", "Quốc Bảo", "Thu Hà"],
+  "channels": ["Cửa hàng", "Điện thoại", "Zalo", "Facebook"],
+  "taxRates": [0, 5, 8, 10],
+  "defaultTaxRate": 0,
+  "defaultTermDays": 0,
+  "quoteValidDays": 7,
+  "quoteTerms": "Giá áp dụng cho số lượng nêu trên. Giao hàng trong 2 ngày làm việc kể từ khi xác nhận.",
+  "creditLimit": "warn",
+  "showProfit": true,
+  "warehousePages": true,
+  "saleIssueReason": "sale",
+  "issueReasons": [
+    { "id": "sale", "label": "Xuất bán" },
+    { "id": "internal", "label": "Xuất dùng nội bộ" },
+    { "id": "production", "label": "Xuất sản xuất / công trình" },
+    { "id": "damage", "label": "Xuất hủy" },
+    { "id": "other", "label": "Khác" }
+  ],
+  "paymentMethods": ["Tiền mặt", "Chuyển khoản", "Quẹt thẻ"],
+  "itemFields": [
+    { "id": "brand", "label": "Thương hiệu" },
+    { "id": "spec", "label": "Quy cách" }
+  ],
+  "allowNegativeStock": false,
+  "demo": {
+    "enabled": true,
+    "seed": "seed/demo.json"
+  }
+}

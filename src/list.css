@@ -21,7 +21,7 @@
 .list thead + tbody > tr:first-child > td, .list .group + .row > td { border-top: 0; }
 .list .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .list .opens { cursor: pointer; } .list .opens:hover, .list .opens:hover > td { background: #f8f9fb; } .list .opens:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
-.list .dim { opacity: .6; }
+.list .dim { opacity: .8; }
 .list .group th { padding-top: 18px; padding-bottom: 5px; text-align: left; font-size: .88rem; font-weight: 600; } .list thead + tbody .group th { padding-top: 14px; } .list tbody + tbody .group th { border-top: 1px solid #eef0f4; }
 .list .group small { float: right; color: var(--muted); font-size: .88rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .list td small { font-size: .86rem; margin-top: 1px; }
@@ -45,7 +45,7 @@
 .list-wait { display: grid; gap: 26px; padding: 24px 20px 30px; border-top: 1px solid var(--line); } .list-wait i { height: 14px; width: 62%; border-radius: 7px; background: #f0f2f5; } .list-wait i:nth-child(even) { width: 44%; }
 
 /* debts and price books have a top part inside the same panel */
-.list .debt-summary { margin: 0; padding: 20px; border-bottom: 1px solid var(--line); } .list .debt-ages .zero { opacity: .5; } .list .age-bar { height: 12px; } .list .age-bar.thin { height: 7px; min-width: 120px; }
+.list .debt-summary { margin: 0; padding: 20px; border-bottom: 1px solid var(--line); } .list .debt-ages .zero { opacity: .8; } .list .age-bar { height: 12px; } .list .age-bar.thin { height: 7px; min-width: 120px; }
 .book-tabs { display: flex; gap: 8px; padding: 16px 16px 0; overflow-x: auto; scrollbar-width: none; } .book-tabs button { flex: none; min-width: 170px; padding: 11px 15px; border: 1px solid var(--line); border-radius: 12px; background: #fff; text-align: left; cursor: pointer; } .book-tabs button:hover { background: var(--canvas); } .book-tabs small { display: block; color: var(--muted); } .book-tabs button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .book-about { display: flex; align-items: center; gap: 16px; padding: 14px 16px 2px 20px; } .book-about p { margin: 0 auto 0 0; color: #46536a; }
 .price-cell { display: flex; justify-content: flex-end; align-items: center; gap: 4px; } .list .num-input.wide { width: 128px; min-height: 40px; }

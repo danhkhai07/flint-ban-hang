@@ -1,3 +1,4 @@
+import { Icon } from '../icons.jsx';
 import React, { useState } from 'react';
 import { api, asset, BASE, useApi, fmtDateTime, uid } from '../lib.js';
 import { PageHead, Field, MoneyInput } from '../ui.jsx';
@@ -6,7 +7,7 @@ import { BANKS } from '../transfer.js';
 function Words({ label, value, onChange, hint }) {
   const [text, setText] = useState('');
   const add = () => { const more = text.split(',').map((x) => x.trim()).filter((x) => x && !value.includes(x)); if (more.length) onChange([...value, ...more]); setText(''); };
-  return <div className="field wide"><span>{label}</span><div className="words">{value.map((v) => <span key={v}>{v}<button type="button" aria-label={'Bỏ ' + v} onClick={() => onChange(value.filter((x) => x !== v))}>✕</button></span>)}
+  return <div className="field wide"><span>{label}</span><div className="words">{value.map((v) => <span key={v}>{v}<button type="button" aria-label={'Bỏ ' + v} onClick={() => onChange(value.filter((x) => x !== v))}><Icon name="close" size={16} /></button></span>)}
     <input value={text} placeholder="Thêm…" aria-label={'Thêm ' + label} maxLength={60} onChange={(e) => setText(e.target.value)} onBlur={add} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } }} /></div>{hint && <small className="muted">{hint}</small>}</div>;
 }
 async function logoFile(file) {
@@ -49,7 +50,7 @@ export default function Settings({ config, toast, reloadConfig }) {
       <Field label="Ca thu ngân"><select value={f.shifts} onChange={(e) => set('shifts', e.target.value)}><option value="off">Không dùng</option><option value="optional">Tùy thu ngân</option><option value="required">Phải mở ca mới thu tiền</option></select></Field>
       <Field label="Khi khách vượt hạn mức nợ"><select value={f.creditLimit} onChange={(e) => set('creditLimit', e.target.value)}><option value="warn">Cảnh báo</option><option value="block">Không cho xuất kho</option><option value="off">Bỏ qua</option></select></Field></>}</Section>
     <Section title="Bán hàng" keys={['customerGroups', 'taxRates', 'defaultTaxRate', 'priceRounding', 'quoteValidDays', 'quoteTerms', 'channels', 'carriers', 'returnReasons', 'salespeople', 'units', 'showProfit', 'allowNegativeStock']} {...common}>{(f, set) => <>
-      <div className="field wide"><span>Nhóm khách và chiết khấu (%)</span><div className="group-list">{f.customerGroups.map((g, i) => { const change = (v) => set('customerGroups', f.customerGroups.map((x, j) => j === i ? { ...x, ...v } : x)); return <div key={g.id}><input value={g.label} aria-label="Tên nhóm" maxLength={60} onChange={(e) => change({ label: e.target.value })} /><input type="number" min="0" max="100" step="0.5" aria-label={'Chiết khấu ' + g.label} value={g.discount} onChange={(e) => change({ discount: e.target.value })} /><button type="button" className="icon-btn" aria-label={'Bỏ nhóm ' + g.label} onClick={() => set('customerGroups', f.customerGroups.filter((_, j) => j !== i))}>✕</button></div>; })}
+      <div className="field wide"><span>Nhóm khách và chiết khấu (%)</span><div className="group-list">{f.customerGroups.map((g, i) => { const change = (v) => set('customerGroups', f.customerGroups.map((x, j) => j === i ? { ...x, ...v } : x)); return <div key={g.id}><input value={g.label} aria-label="Tên nhóm" maxLength={60} onChange={(e) => change({ label: e.target.value })} /><input type="number" min="0" max="100" step="0.5" aria-label={'Chiết khấu ' + g.label} value={g.discount} onChange={(e) => change({ discount: e.target.value })} /><button type="button" className="icon-btn" aria-label={'Bỏ nhóm ' + g.label} onClick={() => set('customerGroups', f.customerGroups.filter((_, j) => j !== i))}><Icon name="close" size={16} /></button></div>; })}
         <button type="button" className="linkish" onClick={() => set('customerGroups', [...f.customerGroups, { id: uid().slice(0, 8), label: '', discount: 0 }])}>Thêm nhóm</button></div></div>
       <Field label="Thuế suất VAT (%)"><input defaultValue={f.taxRates.join(', ')} onBlur={(e) => { const v = e.target.value.split(/[,;\s]+/).filter(Boolean).map(Number); if (v.join() !== f.taxRates.join()) set('taxRates', v); }} /></Field>
       <Field label="Thuế suất mặc định"><select value={f.defaultTaxRate} onChange={(e) => set('defaultTaxRate', Number(e.target.value))}>{f.taxRates.map((r) => <option key={r} value={r}>{r}%</option>)}</select></Field>

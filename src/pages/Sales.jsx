@@ -246,7 +246,7 @@ export function SalesForm({ kind, id, config, toast }) {
               <td className="num"><input className={'num-input' + (over ? ' invalid' : '')} type="number" min="0" step={qtyStep()} value={l.qty} aria-label={'Số lượng ' + l.code} onChange={(e) => setLine(i, 'qty', e.target.value)} /></td>
               <td className="num"><MoneyInput className="num-input wide" value={l.unit_price} aria-label={'Đơn giá ' + l.code} onChange={(v) => setLine(i, 'unit_price', v)} /></td>
               <td className="num"><input className="num-input pct" type="number" min="0" max="100" step="0.5" value={l.discount_pct} aria-label={'Chiết khấu ' + l.code} onChange={(e) => setLine(i, 'discount_pct', e.target.value)} /></td>
-              <td className="num"><b>{fmtMoney(amount(l))}</b></td><td><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}>✕</button></td></tr>; })}</tbody></table></div>
+              <td className="num"><b>{fmtMoney(amount(l))}</b></td><td><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}><Icon name="close" size={16} /></button></td></tr>; })}</tbody></table></div>
             : <Empty>Tìm và chọn {config.labels.itemShort} ở ô phía trên.</Empty>}
           {short && <p className="notice">Kho đang chọn không đủ hàng. Bạn vẫn xác nhận đơn được, rồi xuất từng phần khi có hàng.</p>}
         </section>

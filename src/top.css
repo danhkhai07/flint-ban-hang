@@ -69,6 +69,8 @@
   [data-layout="top"] :is(.bill-sheet, .pos-cart, .tile) { border-radius: 8px; } [data-layout="top"] :is(.pos-cta, .choice, .stepper, .panel-box) { border-radius: 8px; }
   [data-layout="top"] .bill-lines { counter-reset: line; } [data-layout="top"] .bill-line { counter-increment: line; grid-template-columns: 20px 44px minmax(0, 1fr) auto minmax(94px, auto) 28px; } [data-layout="top"] .bill-line::before { content: counter(line); color: var(--muted); text-align: center; font-size: .9rem; } [data-layout="top"] .line-edit { grid-column: 3 / -1; }
 }
+/* laptops: the name of the goods stays on one line so that a row keeps its height */
+@media (min-width: 1101px) and (max-width: 1480px) { [data-layout="top"] .list .goods > span:last-child { max-width: 132px; overflow: hidden; } [data-layout="top"] .list .goods > span:last-child, [data-layout="top"] .list .goods small { white-space: nowrap; text-overflow: ellipsis; } [data-layout="top"] .list .paper { font-size: .93rem; } [data-layout="top"] .list :is(th, td) { padding-inline: 9px; } }
 /* tablets: no room for the filter column, so the button, the status tabs and the day groups of the other layout come back */
 @media (min-width: 821px) and (max-width: 1100px) {
   .top-bar > ul > li > :is(a, button) { padding: 0 11px; } .top-bar .icon { display: none; } .top-sell .icon { display: block; }

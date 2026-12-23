@@ -34,14 +34,21 @@ export function Modal({ title, onClose, children, wide, footer, sheet, sub }) {
     const prev = document.activeElement;
     ref.current?.focus();
     const me = ref.current; const stack = () => [...document.querySelectorAll('.modal')];
-    const onKey = (e) => e.key === 'Escape' && stack().at(-1) === me && onClose(); // only the top dialog closes
+    const onKey = (e) => { // only the top dialog closes and keeps the focus inside
+      if (stack().at(-1) !== me) return;
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab') return;
+      const all = [...me.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')].filter((el) => el.offsetParent); const at = document.activeElement;
+      const [edge, to] = e.shiftKey ? [all[0], all.at(-1)] : [all.at(-1), all[0]];
+      if (to && (at === edge || (at === me && e.shiftKey) || !me.contains(at))) { e.preventDefault(); to.focus(); }
+    };
     window.addEventListener('keydown', onKey);
     document.body.classList.add('modal-open');
     return () => { window.removeEventListener('keydown', onKey); if (stack().filter((m) => m !== me).length === 0) document.body.classList.remove('modal-open'); prev?.focus?.(); };
   }, []);
   return createPortal(<div className={'overlay' + (sheet ? ' side-sheet' : '')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
     <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
-      <div className="modal-head"><div><h2>{title}</h2>{sub}</div><button className="icon-btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+      <div className="modal-head"><div><h2>{title}</h2>{sub}</div><button className="icon-btn" aria-label="Đóng" onClick={onClose}><Icon name="close" size={16} /></button></div>
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-foot">{footer}</div>}
     </div>
@@ -80,6 +87,9 @@ export function Tabs({ tabs, value, onChange, label }) {
 export function More({ shown = 0, count = 0, onMore }) {
   return count > shown && <p className="more"><span className="muted">Đang hiện {shown.toLocaleString('vi-VN')} trong {count.toLocaleString('vi-VN')}</span> <button type="button" className="linkish" onClick={onMore}>Xem thêm</button></p>;
 }
+
+// The first cell of a table row that opens something, so that the keyboard can reach it too.
+export const Open = ({ children }) => <button type="button" className="row-open">{children}</button>;
 
 export function Badge({ tone = 'gray', children }) {
   return <span className={'badge ' + tone}>{children}</span>;
@@ -259,7 +269,7 @@ export function FilterBar({ q, onQ, placeholder = 'Tìm kiếm…', fields, valu
     </div>
     {active.length > 0 && <div className="filter-chips">
       {active.map((f) => <span key={f.key} className="filter-chip">{f.type === 'check' ? '' : f.label + ': '}<b>{display(f, values[f.key])}</b>
-        <button type="button" aria-label={'Bỏ lọc ' + f.label} onClick={() => set(f.key, f.type === 'daterange' ? null : f.type === 'check' ? false : '')}>✕</button></span>)}
+        <button type="button" aria-label={'Bỏ lọc ' + f.label} onClick={() => set(f.key, f.type === 'daterange' ? null : f.type === 'check' ? false : '')}><Icon name="close" size={16} /></button></span>)}
       {active.length > 1 && <button type="button" className="linkish" onClick={clearAll}>Xóa tất cả</button>}
     </div>}
   </div>;

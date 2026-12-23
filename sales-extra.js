@@ -22,6 +22,7 @@ export function createExtras({ db, config, kho, books, imageUrls, helpers }) {
     book_id TEXT NOT NULL REFERENCES price_books(id) ON DELETE CASCADE, item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
     price INTEGER NOT NULL, PRIMARY KEY (book_id, item_id));
   CREATE TABLE IF NOT EXISTS item_images (item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, data TEXT NOT NULL, updated_at TEXT NOT NULL);
+  UPDATE item_images SET data = replace(data, '.svg', '.webp') WHERE data LIKE '/hinh/HH%.svg'; -- demo pictures were drawings before
 `);
 
   // ---------- shipments ----------
@@ -129,7 +130,7 @@ export function createExtras({ db, config, kho, books, imageUrls, helpers }) {
   // ---------- demo ----------
   const clear = () => { for (const t of ['shipments', 'price_book_items', 'price_books', 'item_images']) run(`DELETE FROM ${t}`); };
   function seed(data, id) {
-    for (const i of data.items) if (/^\/hinh\/[\w-]+\.svg$/.test(i.image ?? '')) putImage(id('items', i.code), i.image);
+    for (const i of data.items) if (/^\/hinh\/[\w-]+\.webp$/.test(i.image ?? '')) putImage(id('items', i.code), i.image);
     for (const b of data.priceBooks ?? []) saveBook({ ...b, customers: (b.customers ?? []).map((c) => id('customers', c)), prices: Object.fromEntries(Object.entries(b.prices ?? {}).map(([code, p]) => [id('items', code), p])) });
   }
 

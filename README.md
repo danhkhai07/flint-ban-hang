@@ -136,7 +136,7 @@ npx wrangler pages deploy dist-static --project-name flint-ban-hang --branch mai
 - **Hủy đơn** hoàn hàng về kho và chuyển tiền đã thu thành tiền trả trước.
 - Tiến độ giao, số đã thu và công nợ đều được tính lại từ chứng từ, không lưu sẵn, nên không bị lệch khi hủy phiếu.
 
-Ảnh hàng tải lên ở trang Hàng hóa. 14 ảnh của dữ liệu mẫu nằm trong `public/hinh/`, tạo bằng `node scripts/hinh.mjs`.
+Ảnh hàng tải lên ở trang Hàng hóa. 14 ảnh của dữ liệu mẫu nằm trong `public/hinh/`, là ảnh 3D tạo bằng AI (không phải ảnh chụp hàng thật, không có nhãn hiệu).
 
 Chưa có: sổ quỹ chung, hóa đơn điện tử, tự đối chiếu tiền chuyển khoản với ngân hàng (thu ngân tự xem tiền đã vào), bán khi mất mạng.
 

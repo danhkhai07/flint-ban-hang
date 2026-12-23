@@ -27,7 +27,7 @@ export default function TopMenu({ config, sections, current, within, me }) {
   const entry = (x, right) => <Entry key={x.label} section={x} on={x === current} {...{ within, open, setOpen, right }} />;
   const main = ORDER.map((icon) => sections.find((x) => x.icon === icon)).filter(Boolean); const setup = sections.find((x) => x.icon === 'gear');
   return <header className="topmenu" ref={box}>
-    <div className="top-line"><Link to="/" className="top-brand">{config.brand.logo && <img src={asset(config.brand.logo)} alt="" />}<b>{config.brand.name.replace(/^Flint /, '')}</b></Link>
+    <div className="top-line"><Link to="/" className="top-brand" aria-label={config.brand.name}>{config.brand.logo && <img src={asset(config.brand.logo)} alt="" />}<b>{config.brand.name.replace(/^Flint /, '')}</b></Link>
       <div className="top-tools">{setup && <ul>{entry(setup, true)}</ul>}<div className="top-me">{me}</div></div></div>
     <nav className="top-bar" aria-label="Menu chính"><ul>{main.map((x) => entry(x))}</ul>
       {can('sell') && <Link to="/pos" className="top-sell"><Icon name="pos" size={18} />Bán hàng</Link>}</nav>

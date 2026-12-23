@@ -220,7 +220,7 @@ function display(f, v) {
 export function FilterFields({ fields, values, set }) {
   return fields.map((f) => <div key={f.key} className="filter-field">
     {f.type !== 'check' && <span className="filter-label">{f.label}</span>}
-    {f.type === 'select' && <select value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
+    {f.type === 'select' && <select aria-label={f.label} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
       <option value="">{f.all ?? 'Tất cả'}</option>{f.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
     {f.type === 'segmented' && <div className="pills">
       {[['', f.all ?? 'Tất cả'], ...f.options].map(([k, l]) => <button type="button" key={k} aria-pressed={(values[f.key] ?? '') === k} onClick={() => set(f.key, k)}>{l}</button>)}</div>}

@@ -106,7 +106,7 @@ function App() {
     <header className="topbar"><button className="icon-btn" aria-label="Mở menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button><b>{config.brand.name}</b>
       {can('sell') && <Link to="/pos" className="button primary compact"><Icon name="pos" size={18} />Bán tại quầy</Link>}</header>
     <nav className={'sidebar' + (menu ? ' open' : '')} aria-label="Điều hướng">
-      <Link to="/" className="brand">{config.brand.logo && <img src={asset(config.brand.logo)} alt="" />}<span>{config.brand.name.replace(/^Flint /, '')}</span></Link>
+      <Link to="/" className="brand" aria-label={config.brand.name}>{config.brand.logo && <img src={asset(config.brand.logo)} alt="" />}<span>{config.brand.name.replace(/^Flint /, '')}</span></Link>
       {can('sell') && <Link to="/pos" className="pos-link"><Icon name="pos" />Bán tại quầy</Link>}
       {menuItems.map((x) => <React.Fragment key={x.label}><Link to={x.links[0][0]} className={x === section ? 'active' : ''}><Icon name={x.icon} />{x.label}</Link>
         {x === section && x.links.length > 1 && <div className="subnav">{x.links.map(([to, label]) => <Link key={to} to={to} className={within(to) ? 'here' : ''} aria-current={within(to) ? 'page' : undefined}>{label}</Link>)}</div>}</React.Fragment>)}

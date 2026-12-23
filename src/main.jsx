@@ -6,7 +6,8 @@ import '@fontsource/be-vietnam-pro/700.css';
 import './styles.css';
 import './sales.css';
 import './list.css';
-import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, DOC_TYPES } from './lib.js';
+import './top.css';
+import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, topMenu, DOC_TYPES } from './lib.js';
 import { Link, Menu, Section, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
 import Safe from './Safe.jsx';
@@ -23,6 +24,7 @@ import Settings from './pages/Settings.jsx';
 import Users from './pages/Users.jsx';
 import Audit from './pages/Audit.jsx';
 import Shifts from './pages/Shifts.jsx';
+import TopMenu from './TopMenu.jsx';
 import { Gatekeeper, Login, PasswordForm, Setup } from './pages/Access.jsx';
 import Items, { Stock } from './kho/Items.jsx';
 import { DocumentList, DocumentForm } from './kho/Documents.jsx';
@@ -97,7 +99,10 @@ function App() {
   const within = (to) => to === '/' ? path === '/' : path === to || path.startsWith(to + '/');
   const menuItems = sections(config); const section = menuItems.find((x) => x.links.some(([to]) => within(to)));
   const first = menuItems[0]?.links[0][0]; if (!section && first && (path === '/' || path === '/pos')) return <Go to={first} />;
+  const me = config.auth.mode === 'demo' ? <label><span>Bản demo, xem với vai trò</span><select value={demoRole()} onChange={(e) => setDemoRole(e.target.value)}>{config.roles.filter((r) => ['owner', 'manager', 'cashier', 'stock'].includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
+        : config.auth.mode === 'own' ? <><div><b>{config.user.name}</b><small>{config.roles.find((r) => r.id === config.user.role)?.label}</small></div><Menu label="⋯" items={[{ label: 'Đổi mật khẩu', onClick: () => setPassword(true) }, { label: 'Đăng xuất', onClick: async () => { await api('/api/logout', 'POST', {}); load(); } }]} /></> : <b>{config.user.name}</b>;
   return <div className="app">
+    {topMenu() && <TopMenu config={config} sections={menuItems} current={section} within={within} me={me} />}
     <header className="topbar"><button className="icon-btn" aria-label="Mở menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button><b>{config.brand.name}</b>
       {can('sell') && <Link to="/pos" className="button primary compact"><Icon name="pos" size={18} />Bán tại quầy</Link>}</header>
     <nav className={'sidebar' + (menu ? ' open' : '')} aria-label="Điều hướng">
@@ -105,8 +110,7 @@ function App() {
       {can('sell') && <Link to="/pos" className="pos-link"><Icon name="pos" />Bán tại quầy</Link>}
       {menuItems.map((x) => <React.Fragment key={x.label}><Link to={x.links[0][0]} className={x === section ? 'active' : ''}><Icon name={x.icon} />{x.label}</Link>
         {x === section && x.links.length > 1 && <div className="subnav">{x.links.map(([to, label]) => <Link key={to} to={to} className={within(to) ? 'here' : ''} aria-current={within(to) ? 'page' : undefined}>{label}</Link>)}</div>}</React.Fragment>)}
-      <div className="me">{config.auth.mode === 'demo' ? <label><span>Bản demo, xem với vai trò</span><select value={demoRole()} onChange={(e) => setDemoRole(e.target.value)}>{config.roles.filter((r) => ['owner', 'manager', 'cashier', 'stock'].includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
-        : config.auth.mode === 'own' ? <><div><b>{config.user.name}</b><small>{config.roles.find((r) => r.id === config.user.role)?.label}</small></div><Menu label="⋯" items={[{ label: 'Đổi mật khẩu', onClick: () => setPassword(true) }, { label: 'Đăng xuất', onClick: async () => { await api('/api/logout', 'POST', {}); load(); } }]} /></> : <b>{config.user.name}</b>}</div>
+      <div className="me">{me}</div>
     </nav>
     {menu && <div className="scrim" onClick={() => setMenu(false)} />}
     <main className="content">

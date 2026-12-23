@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtQty, fmtDateTime, useLocation, navigate } from '../lib.js';
 import { PageHead, Modal, Badge, Link, Menu, dateRange } from '../ui.jsx';
-import { List, Lead, Goods, State, Money, byDay } from '../list.jsx';
+import { List, Lead, Goods, State, Money, byDay, under } from '../list.jsx';
 import { ReturnSlip, usePrint } from '../print.jsx';
 import { ReceiptForm } from './Receipts.jsx';
 
@@ -43,7 +43,7 @@ export default function Returns({ config, toast }) {
       { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
       ...(warehouses?.length > 1 ? [{ key: 'warehouse', label: 'Nhập lại ' + config.labels.warehouse.toLowerCase(), type: 'select', options: warehouses.map((w) => [w.id, w.name]) }] : [])] }}
       columns={[
-        { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={`${r.number} · từ đơn ${r.order_number}`} /> },
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={under(r.number, `từ đơn ${r.order_number}`)} /> },
         { key: 'goods', title: 'Hàng trả', at: 'sub', width: '28%', cell: (r) => <Goods goods={r.goods} count={r.line_count} /> },
         { key: 'why', title: 'Lý do', cell: (r) => r.reason },
         { key: 'state', title: 'Trạng thái', at: 'side', cell: (r) => { const [tone, text] = stateOf(r); return <State tone={tone}>{text}</State>; } },

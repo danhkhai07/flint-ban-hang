@@ -5,6 +5,7 @@
     "accent": "#d2480f",
     "logo": "/flint.svg"
   },
+  "layout": "side",
   "company": {
     "name": "Công ty TNHH Vật tư Flint Demo",
     "address": "128 Nguyễn Trãi, Thanh Xuân, Hà Nội",

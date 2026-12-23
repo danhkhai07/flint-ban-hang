@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { can, useApi, fmtMoney, fmtQty, fmtDay, ORDER_STAGES, TONES, SHIP, SHIP_TONES } from '../lib.js';
+import { can, useApi, fmtMoney, fmtQty, fmtDay, ORDER_STAGES, TONES, SHIP, SHIP_TONES, topMenu } from '../lib.js';
 import { PageHead, Badge, Link, Empty, Tabs } from '../ui.jsx';
+import HomeTop from './HomeTop.jsx';
 
 const short = (n) => n >= 1e9 ? (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tỷ' : n >= 1e6 ? (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tr' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n);
 const niceMax = (v) => { const p = 10 ** Math.floor(Math.log10(Math.max(1, v))); return [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= v); };
 
-function RevenueChart({ flows }) {
+export function RevenueChart({ flows }) {
   const [at, setAt] = useState(null);
   const max = niceMax(Math.max(...flows.map((d) => d.revenue))); const d = flows[at];
   return <figure className="rev" onMouseLeave={() => setAt(null)}>
-    <figcaption>Doanh thu theo ngày, 30 ngày gần nhất</figcaption>
+    {!topMenu() && <figcaption>Doanh thu theo ngày, 30 ngày gần nhất</figcaption>}
     <div className="rev-plot" role="img" aria-label={`Doanh thu 30 ngày gần nhất, cao nhất ${fmtMoney(Math.max(...flows.map((x) => x.revenue)))}`}>
       {[1, 0.5, 0].map((t) => <span key={t} className="rev-grid" style={{ bottom: t * 100 + '%' }}><i>{short(max * t)}</i></span>)}
       <div className="rev-bars">{flows.map((x, i) => <button type="button" key={x.day} tabIndex={-1} aria-label={`${fmtDay(x.day)}: ${fmtMoney(x.revenue)}`} className={i === at ? 'on' : ''} onMouseEnter={() => setAt(i)} onClick={() => setAt(i)}><span style={{ height: x.revenue / max * 100 + '%' }} /></button>)}</div>
@@ -32,6 +33,7 @@ export default function Overview({ config }) {
   if (error) return <p className="form-error">{error}</p>;
   if (!data) return <p className="muted">Đang tải…</p>;
   if (data.unused) return <Start config={config} hasItems={data.has_items} />;
+  if (topMenu()) return <HomeTop data={data} config={config} />;
   const change = data.revenue_before ? Math.round((data.revenue / data.revenue_before - 1) * 100) : null;
   const best = Math.max(1, ...data.top_customers.map((c) => c.revenue));
   return <>

@@ -7,3 +7,4 @@ dist-static
 .wrangler
 .env
 backups
+dist-static-top

@@ -63,13 +63,13 @@ export const SETTINGS = {
   customerGroups: (v) => { if (!Array.isArray(v) || !v.length || v.length > 30) return undefined; const out = v.map((g) => ({ id: /^[\w-]{1,40}$/.test(g?.id ?? '') ? g.id : crypto.randomUUID().slice(0, 8), label: text(60)(g?.label), discount: number(0, 100)(g?.discount) })); return out.every((g) => g.label && g.discount !== undefined) && new Set(out.map((g) => g.id)).size === out.length ? out : undefined; },
   channels: words(), carriers: words(), returnReasons: words(), units: words(1), paymentMethods: words(1), salespeople: words(),
   taxRates: (v) => { const out = Array.isArray(v) ? [...new Set(v.map(Number))].sort((a, b) => a - b) : []; return out.length && out.length < 12 && out.every((n) => n >= 0 && n <= 100) ? out : undefined; },
-  defaultTaxRate: number(0, 100), quoteValidDays: number(1, 365), quoteTerms: text(1000), priceRounding: number(1, 1e6), creditLimit: oneOf('warn', 'block', 'off'), showProfit: flag, allowNegativeStock: flag, warehousePages: flag, shifts: oneOf('off', 'optional', 'required'),
+  defaultTaxRate: number(0, 100), quoteValidDays: number(1, 365), quoteTerms: text(1000), priceRounding: number(1, 1e6), creditLimit: oneOf('warn', 'block', 'off'), showProfit: flag, allowNegativeStock: flag, warehousePages: flag, layout: oneOf('side', 'top'), shifts: oneOf('off', 'optional', 'required'),
 };
 const SETTING_NAMES = { brand: 'Tên, màu, logo', company: 'Thông tin cửa hàng', transfer: 'Tài khoản nhận chuyển khoản', customerGroups: 'Nhóm khách', channels: 'Kênh bán', carriers: 'Đơn vị giao', returnReasons: 'Lý do trả hàng', units: 'Đơn vị tính', paymentMethods: 'Hình thức thanh toán', salespeople: 'Nhân viên bán', taxRates: 'Thuế suất', defaultTaxRate: 'Thuế mặc định',
-  quoteValidDays: 'Hạn báo giá', quoteTerms: 'Điều khoản báo giá', priceRounding: 'Làm tròn giá', creditLimit: 'Hạn mức nợ', showProfit: 'Hiện lãi gộp', allowNegativeStock: 'Bán khi thiếu tồn', warehousePages: 'Trang kho', shifts: 'Ca thu ngân' };
+  quoteValidDays: 'Hạn báo giá', quoteTerms: 'Điều khoản báo giá', priceRounding: 'Làm tròn giá', creditLimit: 'Hạn mức nợ', showProfit: 'Hiện lãi gộp', allowNegativeStock: 'Bán khi thiếu tồn', warehousePages: 'Trang kho', layout: 'Vị trí menu', shifts: 'Ca thu ngân' };
 const merge = (target, values) => { for (const [k, v] of Object.entries(values)) target[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...target[k], ...v } : v; };
 
-const DEFAULTS = { shifts: 'optional', transfer: { bin: '', account: '', name: '' }, transferMethod: 'Chuyển khoản' };
+const DEFAULTS = { layout: 'side', shifts: 'optional', transfer: { bin: '', account: '', name: '' }, transferMethod: 'Chuyển khoản' };
 const ok = (status, body) => ({ status, body });
 const bad = (message) => new HttpError(400, message);
 

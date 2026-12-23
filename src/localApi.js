@@ -2,10 +2,13 @@
 // Each visitor gets their own copy of the demo data, kept in IndexedDB on their device.
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import config from '../banhang.config.json';
+import file from '../banhang.config.json';
 import seed from '../seed/demo.json';
 import { createPlatform, HttpError } from '../platform.js';
 
+// The demo with the top menu is the same build with these two values changed.
+const { VITE_LAYOUT, VITE_ACCENT } = import.meta.env;
+const config = { ...file, ...(VITE_LAYOUT && { layout: VITE_LAYOUT }), ...(VITE_ACCENT && { brand: { ...file.brand, accent: VITE_ACCENT } }) };
 const STORE = 'flint-ban-hang:v4:' + config.brand.name;
 
 function idb(mode, fn) {

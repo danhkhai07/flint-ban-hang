@@ -1,17 +1,17 @@
 // Every list page is one panel: tabs and search on top, rows, then the sums.
 // A column says what it is (title, cell, num, foot) and where it goes on a phone: at = main | end | sub | side | more; without `at` it stays on the desktop.
 import React from 'react';
-import { fmtDate, fmtMoney } from './lib.js';
-import { FilterBar, isSet, More, Photo, Tabs } from './ui.jsx';
+import { fmtDate, fmtDateTime, fmtMoney, topMenu } from './lib.js';
+import { FilterBar, FilterFields, isSet, More, noFilters, Photo, Tabs } from './ui.jsx';
 import { Icon } from './icons.jsx';
 
 const LOADING = Array.from({ length: 6 }, (_, i) => i);
 export function List({ name, columns, rows, error, onOpen, group, tabs, search, none, count = 0, onMore, foot, head }) {
   const filtered = Boolean(search && (search.q || search.fields.some((f) => isSet(f, search.values[f.key])))) || Boolean(tabs?.value);
-  const clear = () => { search?.onQ(''); search?.onChange(Object.fromEntries(search.fields.map((f) => [f.key, f.type === 'daterange' ? null : f.type === 'check' ? false : '']))); tabs?.onChange(''); };
-  const cols = columns.filter(Boolean); const groups = group && rows ? split(rows, group) : [{ key: '', rows: rows ?? [] }];
+  const clear = () => { search?.onQ(''); search?.onChange(noFilters(search.fields)); tabs?.onChange(''); };
+  const cols = [...(topMenu() && group && rows?.[0]?.number ? PAPER : []), ...columns.filter(Boolean)]; const groups = group && rows ? split(rows, group) : [{ key: '', rows: rows ?? [] }];
   const cls = (c) => [c.num && 'num', c.at ? 'at-' + c.at : 'desk', c.className].filter(Boolean).join(' ');
-  return <section className={'list ' + (name ?? '')}>
+  const panel = <section className={'list ' + (name ?? '')}>
     {head}
     {(tabs || search) && <div className="list-tools">{tabs && <Tabs {...tabs} />}{search && <FilterBar {...search} />}</div>}
     {error && <p className="form-error list-error">{error}</p>}
@@ -25,6 +25,16 @@ export function List({ name, columns, rows, error, onOpen, group, tabs, search, 
     <More shown={rows?.length} count={count} onMore={onMore} />
     {rows?.length > 0 && foot && <footer className="list-foot"><b>{foot[0]}</b>{foot.slice(1).filter(Boolean).map(([label, value, tone]) => <span key={label}>{label} <b className={tone}>{value}</b></span>)}</footer>}
   </section>;
+  return topMenu() && (tabs || search?.fields.length) ? <div className="list-page"><FilterSide tabs={tabs} search={search} onClear={filtered ? clear : null} />{panel}</div> : panel;
+}
+// With the menu on top: number and time get their own columns, and the filters stand open beside the list.
+const PAPER = [{ key: 'no', title: 'Mã', className: 'paper', cell: (r) => <b>{r.number}</b> }, { key: 'when', title: 'Thời gian', className: 'paper', cell: (r) => fmtDateTime(r.occurred_at ?? r.at ?? r.opened_at) }];
+function FilterSide({ tabs, search, onClear }) {
+  return <aside className="filter-side" aria-label="Bộ lọc">
+    {tabs && <div className="filter-field"><span className="filter-label">{tabs.label}</span><div className="filter-list">{tabs.tabs.map(([k, l, n]) => <button key={k} type="button" aria-pressed={tabs.value === k} onClick={() => tabs.onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}</div></div>}
+    {search && <FilterFields fields={search.fields} values={search.values} set={(k, v) => search.onChange({ ...search.values, [k]: v })} />}
+    {onClear && <button type="button" className="button" onClick={onClear}>Xóa bộ lọc</button>}
+  </aside>;
 }
 function split(rows, group) {
   const out = []; for (const r of rows) { const [key, label] = group.of(r); const last = out.at(-1); if (last?.key === key) last.rows.push(r); else out.push({ key, label, rows: [r] }); }
@@ -41,6 +51,7 @@ export const clock = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: 
 export function ago(iso) { if (!iso) return ''; const n = Math.floor((Date.now() - new Date(iso)) / DAY); return ['Hôm nay', 'Hôm qua'].includes(dayName(iso)) ? dayName(iso) : n < 31 ? `${Math.max(2, n)} ngày trước` : fmtDate(iso); }
 
 // ---------- cells ----------
+export const under = (number, rest) => <><span className="paper-no">{number}{rest && ' · '}</span>{rest}</>; // the number has its own column when the menu is on top
 export const Lead = ({ title, sub, tag }) => <div className="lead"><div><b>{title}</b>{tag}</div>{sub && <small>{sub}</small>}</div>;
 const initials = (name) => { const w = name.trim().split(/\s+/); return (w.length > 1 ? w.at(-2)[0] + w.at(-1)[0] : w[0].slice(0, 2)).toUpperCase(); };
 export const Person = ({ name, ...rest }) => <div className="person"><i aria-hidden="true">{initials(name)}</i><Lead title={name} {...rest} /></div>;

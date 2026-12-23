@@ -6,14 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('..', import.meta.url)); const stop = (message) => { console.error(message); process.exit(1); };
-let args; try { args = parseArgs({ allowPositionals: true, options: { name: { type: 'string' }, color: { type: 'string' }, update: { type: 'boolean' } } }); } catch (error) { stop(error.message); }
+let args; try { args = parseArgs({ allowPositionals: true, options: { name: { type: 'string' }, color: { type: 'string' }, menu: { type: 'string' }, update: { type: 'boolean' } } }); } catch (error) { stop(error.message); }
 const { values, positionals: [target] } = args;
-if (!target) stop('Dùng: npm run new -- ../ten-du-an --name "Tên cửa hàng" [--color "#0f766e"]\n      npm run new -- ../ten-du-an --update');
+if (!target) stop('Dùng: npm run new -- ../ten-du-an --name "Tên cửa hàng" [--color "#0f766e"] [--menu top]\n      npm run new -- ../ten-du-an --update');
 if (values.color && !/^#[0-9a-f]{6}$/i.test(values.color)) stop('Màu có dạng #0f766e');
+if (values.menu && !['side', 'top'].includes(values.menu)) stop('--menu là side (menu trái) hoặc top (menu ngang)');
 const dir = resolve(target); if ((dir + sep).startsWith(resolve(root) + sep)) stop('Chọn thư mục nằm ngoài preset.');
 const exists = existsSync(join(dir, 'module.mjs')); if (values.update && !exists) stop('Thư mục này chưa có module bán hàng.'); if (!values.update && existsSync(dir) && readdirSync(dir).length) stop('Thư mục đã có file. Muốn cập nhật mã nguồn thì thêm --update.');
 
-const LEAVE = ['node_modules', 'dist', 'dist-static', '.git', '.wrangler', '.env', 'backups', ...(values.update ? ['banhang.config.json', 'README.md', 'package.json', 'package-lock.json', 'public', '.gitignore'] : [])];
+const LEAVE = ['node_modules', 'dist', 'dist-static', 'dist-static-top', '.git', '.wrangler', '.env', 'backups', ...(values.update ? ['banhang.config.json', 'README.md', 'package.json', 'package-lock.json', 'public', '.gitignore'] : [])];
 mkdirSync(dir, { recursive: true });
 for (const name of readdirSync(root)) if (!LEAVE.includes(name) && !/\.sqlite/.test(name)) cpSync(join(root, name), join(dir, name), { recursive: true });
 if (values.update) {
@@ -22,7 +23,7 @@ if (values.update) {
   console.log(`Đã chép mã nguồn mới vào ${dir}. Cấu hình, logo và dữ liệu giữ nguyên.\nXem lại bằng git diff, rồi: npm install && npm test && npm run build`);
 } else {
   const name = values.name?.trim() || basename(dir); const config = JSON.parse(readFileSync(join(root, 'banhang.config.json')));
-  delete config.walkInCustomer; config.brand = { ...config.brand, name, tagline: '', logo: '', ...(values.color && { accent: values.color }) };
+  delete config.walkInCustomer; if (values.menu) config.layout = values.menu; config.brand = { ...config.brand, name, tagline: '', logo: '', ...(values.color && { accent: values.color }) };
   Object.assign(config, { company: { name, address: '', phone: '', taxCode: '', bank: '' }, transfer: { bin: '', account: '', name: '' }, customerGroups: [{ id: 'retail', label: 'Khách lẻ', discount: 0 }], salespeople: [], itemFields: [], quoteTerms: '', demo: { enabled: false, seed: 'seed/demo.json' } });
   writeFileSync(join(dir, 'banhang.config.json'), JSON.stringify(config, null, 2) + '\n');
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'))); const slug = basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'ban-hang'; pkg.name = slug; pkg.description = `Bán hàng ${name}`; writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');

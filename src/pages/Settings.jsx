@@ -35,9 +35,10 @@ export default function Settings({ config, toast, reloadConfig }) {
     setBusy(true); try { await api('/api/demo/reset', 'POST', {}); await reloadConfig(); toast('Đã nạp lại dữ liệu mẫu.'); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   }
   return <><PageHead title="Cấu hình" /><div className="settings">
-    <Section title="Cửa hàng" keys={['brand', 'company']} {...common}>{(f, set, sub) => <>
+    <Section title="Cửa hàng" keys={['brand', 'layout', 'company']} {...common}>{(f, set, sub) => <>
       <div className="wide logo-field">{f.brand.logo && <img src={asset(f.brand.logo)} alt="Logo" />}<label className="button">{f.brand.logo ? 'Đổi logo' : 'Chọn logo'}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={async (e) => { const file = e.target.files[0]; if (!file) return; try { sub('brand', { logo: await logoFile(file) }); } catch { toast('Không đọc được ảnh này.', 'error'); } }} /></label></div>
       <Field label="Tên hiện trên phần mềm"><input value={f.brand.name} maxLength={60} onChange={(e) => sub('brand', { name: e.target.value })} /></Field><Field label="Màu chính"><input type="color" value={f.brand.accent} onChange={(e) => sub('brand', { accent: e.target.value })} /></Field>
+      <Field label="Vị trí menu" wide><select value={f.layout} onChange={(e) => set('layout', e.target.value)}><option value="side">Menu bên trái</option><option value="top">Menu ngang phía trên</option></select></Field>
       <Field label="Tên in trên phiếu" wide><input value={f.company.name} maxLength={160} onChange={(e) => sub('company', { name: e.target.value })} /></Field><Field label="Địa chỉ" wide><input value={f.company.address} maxLength={300} onChange={(e) => sub('company', { address: e.target.value })} /></Field>
       <Field label="Điện thoại"><input value={f.company.phone} maxLength={60} onChange={(e) => sub('company', { phone: e.target.value })} /></Field><Field label="Mã số thuế"><input value={f.company.taxCode ?? ''} maxLength={40} onChange={(e) => sub('company', { taxCode: e.target.value })} /></Field></>}</Section>
     <Section title="Thu tiền" keys={['transfer', 'paymentMethods', 'shifts', 'creditLimit', 'company']} {...common}>{(f, set, sub) => <>

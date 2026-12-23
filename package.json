@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:static": "vite build --mode static --outDir dist-static",
+    "build:static:top": "vite build --mode static-top --outDir dist-static-top",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test",
     "password": "node --env-file-if-exists=.env scripts/admin.mjs password",

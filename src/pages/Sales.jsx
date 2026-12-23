@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtQty, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
 import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, Combo, Menu, Photo, dateRange, ymd } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
-import { List, Lead, Goods, State, Money, byDay } from '../list.jsx';
+import { List, Lead, Goods, State, Money, byDay, under } from '../list.jsx';
 import { PrintDoc, PickSlip, Till, usePrint } from '../print.jsx';
 import { ShipmentForm } from './Shipments.jsx';
 import { ReceiptForm } from './Receipts.jsx';
@@ -165,7 +165,7 @@ export function SalesList({ kind, config, toast }) {
       search={{ q, onQ: setQ, placeholder: 'Tìm số, khách, SĐT, ghi chú', values: f, onChange: setF, fields }}
       group={byDay((list) => { const live = list.filter((d) => !['draft', 'cancelled', 'rejected'].includes(d.stage)); return live.length ? fmtMoney(live.reduce((s, d) => s + (d.net ?? d.total), 0)) : ''; }, data?.count > data?.rows.length)}
       columns={[
-        { key: 'who', title: config.labels.customer, at: 'main', cell: (d) => <Lead title={d.customer_name} sub={d.note ? `${d.number} · ${d.note}` : d.number} /> },
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (d) => <Lead title={d.customer_name} sub={under(d.number, d.note)} /> },
         { key: 'goods', title: config.labels.item, at: 'sub', width: '30%', cell: (d) => <Goods goods={d.goods} count={d.line_count} /> },
         { key: 'state', title: 'Trạng thái', at: 'side', cell: (d) => <><State tone={['cancelled', 'rejected'].includes(d.stage) ? 'gray' : TONES[d.stage]}>{STAGES[kind][d.stage]}</State>{d.returned ? <small>{d.returned === 'all' ? 'Khách trả lại hết' : 'Có trả hàng'}</small> : ['confirmed', 'partial'].includes(d.stage) && d.picking ? <small>{PICKING[d.picking]}</small> : null}</> },
         isOrder ? { key: 'due', title: 'Còn phải thu', num: true, at: 'more', cell: (d) => ['draft', 'cancelled'].includes(d.stage) ? null : d.remaining > 0 ? <Money value={d.remaining} quiet tone={d.late_days > 0 ? 'text-danger' : ''} sub={d.late_days > 0 && `trễ ${d.late_days} ngày`} /> : <span className="muted">Đã thu đủ</span> }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, fmtDateTime, moneyWords, useLocation, navigate, toLocalInput } from '../lib.js';
 import { PageHead, Modal, Field, Badge, MoneyInput, Link, Combo, dateRange } from '../ui.jsx';
-import { List, Lead, State, Money, byDay, clock } from '../list.jsx';
+import { List, Lead, State, Money, byDay, clock, under } from '../list.jsx';
 import { CompanyHead } from '../print.jsx';
 
 const KIND = { collect: 'Phiếu thu', refund: 'Phiếu chi hoàn tiền' };
@@ -84,7 +84,7 @@ export default function Receipts({ config, toast }) {
       { key: 'status', label: 'Trạng thái', type: 'segmented', options: [['ok', 'Đã ghi sổ'], ['cancelled', 'Đã hủy']] },
     ] }}
       columns={[
-        { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={`${r.number} · ${clock(r.occurred_at)}`} tag={r.cancelled ? <State>Đã hủy</State> : r.kind === 'refund' && <State tone="amber">Hoàn tiền</State>} /> },
+        { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={under(`${r.number} · ${clock(r.occurred_at)}`)} tag={r.cancelled ? <State>Đã hủy</State> : r.kind === 'refund' && <State tone="amber">Hoàn tiền</State>} /> },
         { key: 'for', title: 'Nội dung', at: 'sub', width: '32%', cell: (r) => <>{r.order_number ? `Đơn ${r.order_number}` : r.return_number ? `Trả hàng ${r.return_number}` : 'Trừ công nợ chung'}{r.note && <small className="one">{r.note}</small>}</> },
         { key: 'method', title: 'Hình thức', at: 'side', cell: (r) => <span className="quiet">{r.method}</span> },
         { key: 'amount', title: 'Số tiền', num: true, at: 'end', cell: (r) => <Money value={(r.kind === 'refund' ? '−' : '') + fmtMoney(r.amount)} tone={r.cancelled ? 'struck' : r.kind === 'refund' ? 'text-danger' : ''} /> },

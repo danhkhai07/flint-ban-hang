@@ -98,6 +98,17 @@ npx wrangler pages deploy dist-static --project-name flint-ban-hang --branch mai
 
 ## Cấu hình
 
+### Hai kiểu giao diện
+
+`"layout"` trong cấu hình chọn vị trí menu, đổi được ở trang Cấu hình, mục Vị trí menu. Nghiệp vụ và dữ liệu của hai kiểu là một.
+
+| Giá trị | Giao diện |
+| --- | --- |
+| `side` (mặc định) | Menu bên trái, bộ lọc nằm trong nút cạnh ô tìm kiếm |
+| `top` | Menu ngang phía trên, bộ lọc mở sẵn ở cột trái, bảng có cột Mã và Thời gian |
+
+Dự án mới dùng menu ngang ngay từ đầu: `npm run new -- ../ten-du-an --name "Tên cửa hàng" --menu top`. Bản demo tĩnh có menu ngang: `npm run build:static:top` (màu và kiểu menu nằm trong `.env.static-top`). Toàn bộ kiểu dáng riêng nằm trong `src/top.css`, `src/TopMenu.jsx` và `src/pages/HomeTop.jsx`.
+
 `banhang.config.json` là giá trị ban đầu. Những mục sửa trên trang Cấu hình được lưu trong dữ liệu và thắng file.
 
 | Khóa | Ý nghĩa |

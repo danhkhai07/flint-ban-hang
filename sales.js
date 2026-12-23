@@ -646,7 +646,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
 
   // ---------- overview ----------
   function overview() {
-    const b = books(); const day = today(); const month = day.slice(0, 7);
+    const b = books(); const day = today(); const month = day.slice(0, 7); const images = extras.images();
     const lastMonth = addDays(month + '-01', -1).slice(0, 7); const dayOfMonth = day.slice(8);
     const recent = addDays(lastMonth + '-01', -1); // nothing before last month is shown here
     const deliveries = [...b.orders.values()].flatMap((o) => [...o.deliveries, ...o.returns.map((r) => ({ ...r, revenue: -r.revenue, cost: -r.cost }))].filter((d) => d.occurred_at >= recent).map((d) => ({ ...d, day: dayKey(d.occurred_at), customer_id: o.customer_id })));
@@ -673,7 +673,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
       shipping: extras.listShipments(new URLSearchParams({ state: 'open' })).rows.slice(0, 6), open_quotes: quotes.filter((d) => d.stage === 'sent').length, open_quotes_value: sum(quotes.filter((d) => d.stage === 'sent'), (d) => d.total),
       flows: days.map((d) => ({ day: d, revenue: revenue.get(d) ?? 0, collected: collected.get(d) ?? 0 })),
       late: customers.filter((c) => c.overdue > 0).sort((x, y) => y.overdue - x.overdue).slice(0, 6).map(({ id, name, overdue, late_days }) => ({ id, name, overdue, late_days })),
-      top_customers: topCustomers, top_items: topItems, recent: fullDocs(all("SELECT id FROM sales_docs WHERE kind='order' ORDER BY occurred_at DESC, number DESC LIMIT 6").map((d) => d.id), b), today: day,
+      top_customers: topCustomers, top_items: topItems.map((i) => ({ ...i, image: images[i.id] ?? '' })), recent: fullDocs(all("SELECT id FROM sales_docs WHERE kind='order' ORDER BY occurred_at DESC, number DESC LIMIT 6").map((d) => d.id), b), today: day,
     };
   }
 

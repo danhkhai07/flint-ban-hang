@@ -55,7 +55,11 @@ export const can = (rule) => me.role === 'owner' || rule.split('|').some((part) 
 
 let currency = { symbol: '₫', decimals: 0 };
 let qtyDecimals = 2;
+// 'side' keeps the menu on the left, 'top' puts it in a bar above the page with the filters of a list on the left.
+let layout = 'side';
+export const topMenu = () => layout === 'top';
 export function setFormats(config) {
+  layout = config.layout === 'top' ? 'top' : 'side'; document.documentElement.dataset.layout = layout;
   currency = config.currency ?? currency;
   qtyDecimals = config.quantityDecimals ?? 0;
 }

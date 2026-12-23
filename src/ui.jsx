@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
-import { api, asset, BASE, navigate, fmtQty, fmtMoney, normalize } from './lib.js';
+import { api, asset, BASE, navigate, fmtQty, fmtMoney, normalize, topMenu } from './lib.js';
 
 export function Link({ to, children, className, ...rest }) {
   return <a href={BASE + to} className={className} {...rest} onClick={(e) => {
@@ -12,10 +12,17 @@ export function Link({ to, children, className, ...rest }) {
 
 // Pages of one section share a heading: the current page is the title, its neighbours sit beside it.
 export const Section = createContext(null);
+// With the menu on top the search box of a list sits in the page heading, between the title and the buttons.
+function useHeadSlot() {
+  const [slot, setSlot] = useState(null);
+  useLayoutEffect(() => { if (topMenu()) setSlot(document.querySelector('.head-search')); }, []);
+  return slot;
+}
 export function PageHead({ title, children, sub }) {
   const section = useContext(Section); const here = section?.links.length > 1 && section.links.some(([to]) => to === section.path);
   return <div className="page-head">
     <div><h1>{here ? section.links.find(([to]) => to === section.path)[1] : title}</h1>{sub && <p className="muted">{sub}</p>}</div>
+    {topMenu() && <div className="head-search" />}
     {children && <div className="page-actions">{children}</div>}
     {here && <nav className="heads" aria-label={section.label}>{section.links.map(([to, label]) => <Link key={to} to={to} aria-current={to === section.path ? 'page' : undefined}>{label}</Link>)}</nav>}
   </div>;
@@ -199,6 +206,28 @@ function display(f, v) {
   return f.options.find(([k]) => k === v)?.[1] ?? v;
 }
 
+// The filters of a list, shown in the panel under the search box or in the column beside the list.
+export function FilterFields({ fields, values, set }) {
+  return fields.map((f) => <div key={f.key} className="filter-field">
+    {f.type !== 'check' && <span className="filter-label">{f.label}</span>}
+    {f.type === 'select' && <select value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
+      <option value="">{f.all ?? 'Tất cả'}</option>{f.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+    {f.type === 'segmented' && <div className="pills">
+      {[['', f.all ?? 'Tất cả'], ...f.options].map(([k, l]) => <button type="button" key={k} aria-pressed={(values[f.key] ?? '') === k} onClick={() => set(f.key, k)}>{l}</button>)}</div>}
+    {f.type === 'check' && <label className="check"><input type="checkbox" checked={Boolean(values[f.key])} onChange={(e) => set(f.key, e.target.checked)} /> {f.label}</label>}
+    {f.type === 'daterange' && <>
+      <div className="pills">{DATE_PRESETS.map(([k, l]) => <button type="button" key={k} aria-pressed={values[f.key]?.preset === k}
+        onClick={() => set(f.key, values[f.key]?.preset === k ? null : { ...values[f.key], preset: k })}>{l}</button>)}</div>
+      {values[f.key]?.preset === 'custom' && <div className="date-pair">
+        <input type="date" aria-label="Từ ngày" value={values[f.key].from ?? ''} onChange={(e) => set(f.key, { ...values[f.key], from: e.target.value })} />
+        <span>–</span>
+        <input type="date" aria-label="Đến ngày" value={values[f.key].to ?? ''} onChange={(e) => set(f.key, { ...values[f.key], to: e.target.value })} />
+      </div>}
+    </>}
+  </div>);
+}
+export const noFilters = (fields) => Object.fromEntries(fields.map((f) => [f.key, f.type === 'daterange' ? null : f.type === 'check' ? false : '']));
+
 export function FilterBar({ q, onQ, placeholder = 'Tìm kiếm…', fields, values, onChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -211,8 +240,9 @@ export function FilterBar({ q, onQ, placeholder = 'Tìm kiếm…', fields, valu
   }, [open]);
   const set = (key, v) => onChange({ ...values, [key]: v });
   const active = fields.filter((f) => isSet(f, values[f.key]));
-  const clearAll = () => onChange(Object.fromEntries(fields.map((f) => [f.key, f.type === 'daterange' ? null : f.type === 'check' ? false : ''])));
-  return <div className="filterbar" ref={ref}>
+  const clearAll = () => onChange(noFilters(fields));
+  const slot = useHeadSlot();
+  const bar = <div className="filterbar" ref={ref}>
     <div className="searchbox">
       <input type="search" value={q} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onQ(e.target.value)} />
       <button type="button" className={'filter-btn' + (active.length ? ' on' : '')} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
@@ -220,23 +250,7 @@ export function FilterBar({ q, onQ, placeholder = 'Tìm kiếm…', fields, valu
         Bộ lọc{active.length > 0 && <span className="count">{active.length}</span>}
       </button>
       {open && <div className="filter-panel" role="dialog" aria-label="Bộ lọc">
-        {fields.map((f) => <div key={f.key} className="filter-field">
-          {f.type !== 'check' && <span className="filter-label">{f.label}</span>}
-          {f.type === 'select' && <select value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
-            <option value="">{f.all ?? 'Tất cả'}</option>{f.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
-          {f.type === 'segmented' && <div className="pills">
-            {[['', f.all ?? 'Tất cả'], ...f.options].map(([k, l]) => <button type="button" key={k} aria-pressed={(values[f.key] ?? '') === k} onClick={() => set(f.key, k)}>{l}</button>)}</div>}
-          {f.type === 'check' && <label className="check"><input type="checkbox" checked={Boolean(values[f.key])} onChange={(e) => set(f.key, e.target.checked)} /> {f.label}</label>}
-          {f.type === 'daterange' && <>
-            <div className="pills">{DATE_PRESETS.map(([k, l]) => <button type="button" key={k} aria-pressed={values[f.key]?.preset === k}
-              onClick={() => set(f.key, values[f.key]?.preset === k ? null : { ...values[f.key], preset: k })}>{l}</button>)}</div>
-            {values[f.key]?.preset === 'custom' && <div className="date-pair">
-              <input type="date" aria-label="Từ ngày" value={values[f.key].from ?? ''} onChange={(e) => set(f.key, { ...values[f.key], from: e.target.value })} />
-              <span>–</span>
-              <input type="date" aria-label="Đến ngày" value={values[f.key].to ?? ''} onChange={(e) => set(f.key, { ...values[f.key], to: e.target.value })} />
-            </div>}
-          </>}
-        </div>)}
+        <FilterFields fields={fields} values={values} set={set} />
         <div className="filter-foot">
           <button type="button" className="button" disabled={!active.length} onClick={clearAll}>Xóa bộ lọc</button>
           <button type="button" className="button primary" onClick={() => setOpen(false)}>Xong</button>
@@ -249,5 +263,6 @@ export function FilterBar({ q, onQ, placeholder = 'Tìm kiếm…', fields, valu
       {active.length > 1 && <button type="button" className="linkish" onClick={clearAll}>Xóa tất cả</button>}
     </div>}
   </div>;
+  return slot ? createPortal(bar, slot) : bar;
 }
 export { ymd };

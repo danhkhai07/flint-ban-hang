@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtDateTime, useLocation, navigate, SHIP, SHIP_ACTION, SHIP_TONES } from '../lib.js';
 import { PageHead, Modal, Field, Badge, Link, Menu, MoneyInput, dateRange } from '../ui.jsx';
-import { List, Lead, State, Money, byDay } from '../list.jsx';
+import { List, Lead, State, Money, byDay, under } from '../list.jsx';
 
 // Create (for an order) or edit a shipment.
 export function ShipmentForm({ shipment, order, config, onClose, onSaved }) {
@@ -60,7 +60,7 @@ export default function Shipments({ config, toast }) {
       search={{ q, onQ: setQ, placeholder: 'Tìm vận đơn, người nhận, SĐT', values: f, onChange: setF, fields: [{ key: 'time', label: 'Thời gian', type: 'daterange' }, { key: 'cod', label: 'Tiền thu hộ', type: 'segmented', options: [['pending', 'Đã giao, chờ nhận tiền'], ['done', 'Đã nhận tiền']] },
       { key: 'carrier', label: 'Đơn vị giao', type: 'select', options: (config.carriers ?? []).map((c) => [c, c]) }, { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) }] }}
       columns={[
-        { key: 'who', title: 'Người nhận', at: 'main', cell: (h) => <Lead title={h.recipient} sub={`${h.number} · đơn ${h.order_number}`} /> },
+        { key: 'who', title: 'Người nhận', at: 'main', cell: (h) => <Lead title={h.recipient} sub={under(h.number, `đơn ${h.order_number}`)} /> },
         { key: 'where', title: 'Địa chỉ', at: 'sub', width: '30%', cell: (h) => <span className="two">{h.address}</span> },
         { key: 'by', title: 'Đơn vị giao', cell: (h) => <>{h.carrier || <span className="muted">Chưa chọn</span>}{h.tracking && <small>{h.tracking}</small>}</> },
         { key: 'state', title: 'Trạng thái', at: 'side', cell: (h) => <State tone={SHIP_TONES[h.status]}>{SHIP[h.status]}</State> },

@@ -9,6 +9,7 @@ import './list.css';
 import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, DOC_TYPES } from './lib.js';
 import { Link, Menu, Section, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
+import Safe from './Safe.jsx';
 import Pos from './pages/Pos.jsx';
 import Overview from './pages/Overview.jsx';
 import { SalesList, SalesForm } from './pages/Sales.jsx';
@@ -90,7 +91,7 @@ function App() {
   useEffect(() => { hooks.signedOut = load; load(); }, []);
   useEffect(() => setMenu(false), [loc]);
   if (error) return <p className="empty">{error}</p>;
-  if (!config) return null;
+  if (!config) return <p className="empty">Đang mở…</p>;
   if (!config.auth.signedIn) return config.auth.mode === 'host' ? <p className="empty">Đăng nhập ở trang chính rồi mở lại trang này.</p> : config.auth.setup ? <Setup config={config} onDone={load} /> : <Login config={config} onDone={load} />;
   if (path === '/pos' && can('sell')) return <><Pos config={config} toast={toast} />{toastEl}<Gatekeeper config={config} /></>;
   const within = (to) => to === '/' ? path === '/' : path === to || path.startsWith(to + '/');
@@ -114,4 +115,4 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<Safe><App /></Safe>);

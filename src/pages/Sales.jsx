@@ -267,7 +267,7 @@ export function SalesForm({ kind, id, config, toast }) {
         <section className="customer-card">
           <div className="field"><span>{config.labels.customer}</span><div className="with-add">
             <Combo label={config.labels.customer} value={doc.customer_id} placeholder="Tìm theo tên, SĐT" onPick={(v) => pickCustomer(v)} options={(customers ?? []).filter((c) => c.active || c.id === doc.customer_id).map((c) => ({ id: c.id, label: c.name, sub: [c.phone, c.group].filter(Boolean).join(' · ') }))} />
-            <button type="button" className="button" aria-label={'Thêm ' + config.labels.customer.toLowerCase()} onClick={() => setAdding(true)}>+</button></div></div>
+            <button type="button" className="button" aria-label={'Thêm ' + config.labels.customer.toLowerCase()} onClick={() => setAdding(true)}><Icon name="plus" size={18} /></button></div></div>
           {customer && <p className="customer-line">{[customer.group, customer.term_days ? `được nợ ${customer.term_days} ngày` : 'trả ngay'].filter(Boolean).join(', ')}
             {customer.receivable !== 0 && <> · {customer.receivable < 0 ? 'trả trước' : 'đang nợ'} <b>{fmtMoney(Math.abs(customer.receivable))}</b></>}{customer.overdue > 0 && <span className="text-danger"> · quá hạn {fmtMoney(customer.overdue)}</span>}</p>}
         </section>

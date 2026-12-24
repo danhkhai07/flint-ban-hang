@@ -156,7 +156,7 @@ export default function Pos({ config, toast }) {
     <header className="pos-top">
       <div className="bill-tabs" role="tablist" aria-label="Phiếu đang mở">{bills.map((b) => <span key={b.key} className={'bill-tab ' + b.type + (b.key === bill.key ? ' on' : '')}><button role="tab" aria-selected={b.key === bill.key} onClick={() => open(b.key)}>{chipName(b)}</button>
         {(bills.length > 1 || b.order) && <button aria-label={`Đóng ${chipName(b)}`} onClick={() => askClose(b)}><Icon name="close" size={13} /></button>}</span>)}<Thumb of=".bill-tab.on" /></div>
-      <button className="icon-btn" aria-label="Mở phiếu mới" title="Mở phiếu mới (F6)" disabled={bills.length >= MAX_BILLS} onClick={() => addBill('sale')}><Icon name="plus" size={18} /></button>
+      <button className="icon-btn new-bill" aria-label="Mở phiếu mới" title="Mở phiếu mới (F6)" disabled={bills.length >= MAX_BILLS} onClick={() => addBill('sale')}><Icon name="plus" size={18} /></button>
       <Burger groups={[
         [chosenWh, chosenStaff],
         [['order', 'Chứng từ gần đây', () => setDialog('invoice')], ['undo', 'Khách trả hàng', () => setDialog('pick-return')], ...(config.shifts === 'off' ? [] : [['money', 'Ca làm việc', () => setDialog('shift')]]), ['print', 'In phiếu tạm tính', () => print(<Till draft doc={draftDoc()} config={config} />), '', !hasLines], ['box', 'In phiếu nhặt hàng', () => print(<PickSlip doc={draftDoc()} config={config} />), '', !hasLines]],

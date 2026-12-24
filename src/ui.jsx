@@ -167,8 +167,15 @@ export function Combo({ value, options, onPick, placeholder, label, autoFocus, i
   const [q, setQ] = useState(null); const [active, setActive] = useState(0);
   const chosen = options.find((o) => o.id === value);
   const list = q === null ? [] : options.filter((o) => normalize(o.label + ' ' + (o.sub ?? '')).includes(normalize(q.trim()))).slice(0, 30);
-  const pick = (o) => { onPick(o.id); setQ(null); };
-  return <div className="combo">
+  const pick = (o) => { onPick(o.id); setQ(null); }; const box = useRef(null);
+  useEffect(() => { box.current?.querySelector('li.active')?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  useLayoutEffect(() => { // the list ends inside the dialog or panel it opens in, instead of being cut off by it
+    const list = box.current?.querySelector('.choices:not([data-ghost])'); if (!list) return;
+    let frame = box.current.parentElement; while (frame && !/auto|scroll|hidden/.test(getComputedStyle(frame).overflowY)) frame = frame.parentElement;
+    const end = Math.min(window.innerHeight, frame && frame !== document.body ? frame.getBoundingClientRect().bottom : Infinity); const room = end - box.current.getBoundingClientRect().bottom - 14;
+    list.style.maxHeight = Math.min(340, Math.max(150, room)) + 'px';
+  }, [q === null]);
+  return <div className="combo" ref={box}>
     <input id={id} role="combobox" aria-expanded={q !== null} aria-label={label} autoFocus={autoFocus} placeholder={placeholder} value={q ?? chosen?.label ?? ''}
       onFocus={() => { setQ(''); setActive(0); }} onBlur={() => setTimeout(() => setQ(null), 150)} onChange={(e) => { setQ(e.target.value); setActive(0); }}
       onKeyDown={(e) => {
@@ -177,7 +184,7 @@ export function Combo({ value, options, onPick, placeholder, label, autoFocus, i
         if (e.key === 'Enter') { e.preventDefault(); if (list[active]) { pick(list[active]); e.currentTarget.blur(); } }
         if (e.key === 'Escape' && q !== null) { e.stopPropagation(); e.currentTarget.blur(); }
       }} />
-    {q !== null && <Drop as="ul" className="picker-list" role="listbox">{list.map((o, i) => <li key={o.id} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
+    {q !== null && <Drop as="ul" className="picker-list choices" role="listbox">{list.map((o, i) => <li key={o.id} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
       onMouseDown={(e) => { e.preventDefault(); pick(o); document.activeElement.blur(); }}><span>{o.label}</span><span className="muted">{o.sub}</span></li>)}
       {!list.length && <li className="muted">Không tìm thấy</li>}</Drop>}
   </div>;

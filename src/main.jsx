@@ -13,6 +13,7 @@ import './motion.css';
 import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, topMenu, DOC_TYPES } from './lib.js';
 import { Link, Menu, Section, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
+import { Page } from './motion.jsx';
 import Safe from './Safe.jsx';
 import Pos from './pages/Pos.jsx';
 import Overview from './pages/Overview.jsx';
@@ -116,8 +117,8 @@ function App() {
       <div className="me">{me}</div>
     </nav>
     {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-    <main className="content"><div className="page" key={path}>
-      <Section.Provider value={section && { ...section, path }}>{section || !first ? route(path, { config, toast, reloadConfig: load }) : <p className="empty">Bạn không có quyền xem trang này.</p>}</Section.Provider></div></main>
+    <main className="content"><Page key={path} path={path}>
+      <Section.Provider value={section && { ...section, path }}>{section || !first ? route(path, { config, toast, reloadConfig: load }) : <p className="empty">Bạn không có quyền xem trang này.</p>}</Section.Provider></Page></main>
     {toastEl}{password && <PasswordForm toast={toast} onClose={() => setPassword(false)} />}<Gatekeeper config={config} />
   </div>;
 }

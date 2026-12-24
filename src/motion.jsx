@@ -4,7 +4,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 
 export const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OUT = 'cubic-bezier(.16, 1, .3, 1)';
-const GHOST = 'data-ghost'; // copies that only play a last movement; they take no clicks and are gone after it
+const HELD = 'data-held'; const GHOST = 'data-ghost'; // copies that only play a last movement; they take no clicks and are gone after it
 
 function ghostOf(el, parent) {
   const copy = el.cloneNode(true); const inputs = copy.querySelectorAll('input, select, textarea');
@@ -13,6 +13,22 @@ function ghostOf(el, parent) {
   copy.setAttribute(GHOST, ''); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; parent.append(copy);
   const from = el.querySelector('.modal-body'); if (from) copy.querySelector('.modal-body').scrollTop = from.scrollTop;
   return copy;
+}
+
+// A page replaces the one before it in a single step. While its first rows are on their way the old page stays in view, for 0.4 s at most.
+const WAITS = '[data-wait]'; const opened = new Set(); let leaving = null;
+export function Page({ path, children }) {
+  const ref = useRef(null); const [seen] = useState(() => opened.has(path));
+  useLayoutEffect(() => {
+    const el = ref.current; const old = leaving; let timer; let watch; opened.add(path); leaving = null;
+    const show = () => { clearTimeout(timer); watch?.disconnect(); if (old) old.remove(); el.hidden = false; };
+    if (old && el.querySelector(WAITS)) {
+      old.inert = true; old.setAttribute('aria-hidden', 'true'); old.setAttribute(HELD, ''); el.before(old); el.hidden = true;
+      watch = new MutationObserver(() => { if (!el.querySelector(WAITS)) show(); }); watch.observe(el, { childList: true, subtree: true }); timer = setTimeout(show, 400);
+    }
+    return () => { const shown = el.hidden ? old : el; show(); leaving = shown; queueMicrotask(() => { if (leaving === shown) leaving = null; }); };
+  }, []);
+  return <div className="page" ref={ref} data-seen={seen || undefined}>{children}</div>;
 }
 
 // Menus, dialogs and messages fade out instead of vanishing. The real element is gone at once, so nothing has to wait.
@@ -25,11 +41,12 @@ export function useExit(ref, ms = 150) {
 
 // The mark behind the chosen button of a group slides to the next choice. Put it inside the group, which needs position: relative.
 export function Thumb({ of = '[aria-pressed="true"], [aria-selected="true"]' }) {
-  const ref = useRef(null); const move = useRef(null);
+  const ref = useRef(null); const move = useRef(null); const last = useRef(null);
   move.current = () => {
     const mark = ref.current; const on = mark?.parentElement.querySelector(of); if (!mark) return;
-    if (!on) { mark.style.opacity = 0; return; }
-    const first = !mark.style.width; if (first) mark.style.transition = 'none';
+    if (!on) { mark.style.opacity = 0; return; } if (!on.offsetWidth) return; // not on screen yet
+    const place = [on.offsetLeft, on.offsetTop, on.offsetWidth, on.offsetHeight].join(); if (last.current === on && mark.dataset.place === place && mark.style.opacity === '1') return; mark.dataset.place = place;
+    const first = !mark.style.width || last.current === on; last.current = on; /* it slides to another choice, and only follows when the same one changes size */ if (first) mark.style.transition = 'none';
     Object.assign(mark.style, { opacity: 1, width: on.offsetWidth + 'px', height: on.offsetHeight + 'px', transform: `translate(${on.offsetLeft}px, ${on.offsetTop}px)` });
     if (first) { mark.getBoundingClientRect(); mark.style.transition = ''; }
   };

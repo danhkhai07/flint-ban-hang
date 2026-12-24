@@ -112,7 +112,7 @@ export default function Suppliers({ config, toast }) {
       <tbody>{rows.map((s) => <tr key={s.id} className="clickable" onClick={() => setViewing(s.id)}>
         <td className="at-low"><Open>{s.code}</Open></td><td className="at-main">{s.name} {!s.active && <Badge>Ngừng</Badge>}</td><td className="desk">{s.phone}</td>
         <td className="num desk">{fmtMoney(s.purchased)}</td><td className={'num at-end ' + (s.payable > 0 ? 'text-danger' : '')}>{fmtMoney(s.payable)}</td><td className="at-side muted">{fmtDate(s.last_activity)}</td>
-      </tr>)}</tbody></table>{!data && !error && <Empty>Đang tải…</Empty>}{data && !rows.length && <Empty>Không có nhà cung cấp phù hợp.</Empty>}</div>
+      </tr>)}</tbody></table>{!data && !error && <Empty><span data-wait>Đang tải…</span></Empty>}{data && !rows.length && <Empty>Không có nhà cung cấp phù hợp.</Empty>}</div>
     {viewing && <SupplierDetail id={viewing} config={config} toast={toast} onChanged={reload}
       onClose={() => { setViewing(null); if (openId) replaceUrl('/nha-cung-cap'); }}
       onEdit={(s) => { setViewing(null); setEditing(s); }} />}

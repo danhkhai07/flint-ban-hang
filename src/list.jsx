@@ -15,7 +15,7 @@ export function List({ name, columns, rows, error, onOpen, group, tabs, search, 
     {head}
     {(tabs || search) && <div className="list-tools">{tabs && <Tabs {...tabs} />}{search && <FilterBar {...search} />}</div>}
     {error && <p className="form-error list-error">{error}</p>}
-    {!rows && !error && <div className="list-wait" aria-label="Đang tải">{LOADING.map((i) => <i key={i} />)}</div>}
+    {!rows && !error && <div className="list-wait" data-wait aria-label="Đang tải">{LOADING.map((i) => <i key={i} />)}</div>}
     {rows?.length > 0 && <div className="list-scroll"><table><thead><tr>{cols.map((c) => <th key={c.key} className={cls(c)} style={{ width: c.width }}>{c.title}</th>)}</tr></thead>
       {groups.map((g) => <tbody key={g.key}>{g.label && <tr className="group"><th colSpan={cols.length} scope="rowgroup"><span>{g.label}</span>{g.note && <small>{g.note}</small>}</th></tr>}
         {g.rows.map((r) => <tr key={r.id} className={'row' + (onOpen ? ' opens' : '') + (r.dim ? ' dim' : '')} tabIndex={onOpen ? 0 : undefined} onClick={onOpen && (() => onOpen(r))} onKeyDown={onOpen && ((e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(r); })}>

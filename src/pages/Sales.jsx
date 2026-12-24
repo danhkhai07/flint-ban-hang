@@ -201,7 +201,7 @@ export function SalesForm({ kind, id, config, toast }) {
   }, []);
 
   if (loadError) return <p className="form-error">{loadError}</p>;
-  if (!doc) return <p className="muted">Đang tải…</p>;
+  if (!doc) return <p className="muted" data-wait>Đang tải…</p>;
   if (id && !(doc.status === 'draft' || (!isOrder && doc.status === 'sent'))) return <p className="form-error">{label} này đã chốt, không sửa được. <Link to={`${BASE[kind]}?open=${id}`}>Xem {doc.number}</Link></p>;
   const set = (k, v) => setDoc((d) => ({ ...d, [k]: v }));
   const setLine = (i, k, v) => setDoc((d) => ({ ...d, lines: d.lines.map((l, j) => j === i ? { ...l, [k]: v, ...(k !== 'qty' && k !== 'note' && { fixed: true }) } : l) }));

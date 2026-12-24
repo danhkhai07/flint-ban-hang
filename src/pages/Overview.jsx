@@ -31,7 +31,7 @@ export default function Overview({ config }) {
   const { data, error } = useApi('/api/sales/overview');
   const [tab, setTab] = useState('deliver'); const [rank, setRank] = useState('items');
   if (error) return <p className="form-error">{error}</p>;
-  if (!data) return <div className="home-wait" aria-label="Đang tải"><i /><i /><i /></div>;
+  if (!data) return <div className="home-wait" data-wait aria-label="Đang tải"><i /><i /><i /></div>;
   if (data.unused) return <Start config={config} hasItems={data.has_items} />;
   if (topMenu()) return <HomeTop data={data} config={config} />;
   const change = data.revenue_before ? Math.round((data.revenue / data.revenue_before - 1) * 100) : null;

@@ -78,8 +78,10 @@ export function Meter({ value, tone = '' }) {
 }
 
 // Product picture, or the icon of its category
+// A picture shown before is drawn together with its row instead of popping in after it.
+const drawn = new Set();
 export function Photo({ item, config, className = '' }) {
-  return item?.image ? <img className={'photo ' + className} src={asset(item.image)} alt="" loading="lazy" decoding="async" draggable="false" />
+  return item?.image ? <img className={'photo ' + className} src={asset(item.image)} alt="" loading={drawn.has(item.image) ? 'eager' : 'lazy'} decoding={drawn.has(item.image) ? 'sync' : 'async'} onLoad={() => drawn.add(item.image)} draggable="false" />
     : <span className={'photo blank ' + className}><Icon name={config?.categoryIcons?.[item?.category] ?? 'box'} size={24} /></span>;
 }
 

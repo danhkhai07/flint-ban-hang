@@ -114,7 +114,7 @@ export function DocumentList({ type, config, toast }) {
         <td className="num desk">{d.line_count}</td><td className="num at-end">{fmtMoney(d.total)}</td>{type === 'receipt' && <td className="num desk">{fmtMoney(d.paid)}</td>}
         <td className="at-side"><Badge tone={statusTone[d.status]}>{STATUS[d.status]}</Badge></td>
       </tr>)}</tbody></table>
-      {!data && !error && <Empty>Đang tải…</Empty>}{data && !data.length && <Empty>Chưa có phiếu nào. <Link to={t.path + '/moi'}>Tạo phiếu đầu tiên</Link></Empty>}
+      {!data && !error && <Empty><span data-wait>Đang tải…</span></Empty>}{data && !data.length && <Empty>Chưa có phiếu nào. <Link to={t.path + '/moi'}>Tạo phiếu đầu tiên</Link></Empty>}
     </div>
     {open && <DocumentDetail id={open} config={config} toast={toast} onChanged={reload}
       onClose={() => { setOpen(null); if (openId) replaceUrl(t.path); }} />}
@@ -147,7 +147,7 @@ export function DocumentForm({ type, id, config, toast }) {
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  if (!doc) return <p className="muted">Đang tải…</p>;
+  if (!doc) return <p className="muted" data-wait>Đang tải…</p>;
   if (id && doc.status && doc.status !== 'draft') return <p className="form-error">Chỉ sửa được phiếu tạm.</p>;
   const set = (k, v) => setDoc((d) => ({ ...d, [k]: v }));
   const setLine = (i, k, v) => setDoc((d) => ({ ...d, lines: d.lines.map((l, j) => j === i ? { ...l, [k]: v } : l) }));

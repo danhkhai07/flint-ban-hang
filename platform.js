@@ -40,6 +40,7 @@ const ROUTES = [
   ['POST', '/api/items', 'prices', 'Thêm hàng', 'item.created'], ['PUT', '/api/items/:id', 'prices', 'Sửa hàng', 'item.updated'], ['PUT', '/api/items/:id/image', 'prices', '', 'item.updated'],
   ['POST', '/api/warehouses', 'stock', 'Thêm kho', 'warehouse.changed'], ['PUT', '/api/warehouses/:id', 'stock', 'Sửa kho', 'warehouse.changed'],
   ['POST', '/api/suppliers', 'stock', 'Thêm nhà cung cấp', 'supplier.changed'], ['PUT', '/api/suppliers/:id', 'stock', 'Sửa nhà cung cấp', 'supplier.changed'], ['POST', '/api/suppliers/:id/payments', 'stock&money', 'Trả tiền nhà cung cấp', 'supplier.paid'],
+  ['POST', '/api/suppliers/:id/payments/:id/cancel', 'stock&cancel', 'Hủy khoản trả nhà cung cấp', 'supplier.paid'],
   ['POST', '/api/documents', 'stock', 'Lập phiếu kho', 'stock.changed'], ['PUT', '/api/documents/:id', 'stock', 'Sửa phiếu kho', 'stock.changed'], ['DELETE', '/api/documents/:id', 'stock', 'Xóa phiếu kho tạm', 'stock.changed'],
   ['POST', '/api/documents/:id/complete', 'stock', 'Hoàn thành phiếu kho', 'stock.changed'], ['POST', '/api/documents/:id/cancel', 'stock&cancel', 'Hủy phiếu kho', 'stock.changed'],
   ['POST', '/api/import/items', 'prices&stock', 'Nhập danh sách hàng', 'item.imported'], ['POST', '/api/import/customers', 'customers', 'Nhập danh sách khách', 'customer.imported'],
@@ -211,19 +212,19 @@ export function createPlatform({ db, config: file, seed, demoEnabled = false, im
     if (!Array.isArray(body.lines)) return false;
     const list = sales.priceBooks(); const customer = one('SELECT id, group_id FROM customers WHERE id=?', body.customer_id); const book = bookFor(list, customer);
     const agreed = new Map((current?.lines ?? []).map((l) => [l.item_id, l.unit_price * (1 - l.discount_pct / 100)])); // what the order already says was settled before
-    let standard = 0; let asked = 0;
+    const share = current?.subtotal > 0 ? 1 - current.discount / current.subtotal : 1; // a discount on the whole order counts for each of its goods
+    let lowest = 0; let settled = 0; let asked = 0; // two floors: the role's own limit, and what the order already costs
     for (const l of body.lines) {
       const item = one('SELECT id, price FROM items WHERE id=?', l?.item_id); if (!item) return false; // the engine gives the proper message
-      const p = linePrice(item, book, customer, config); const net = Math.min(p.unit_price * (1 - p.discount_pct / 100), agreed.get(item.id) ?? Infinity);
-      standard += net * (Number(l.qty) || 0); asked += lineAmount(l);
+      const p = linePrice(item, book, customer, config); const n = Number(l.qty) || 0; const own = p.unit_price * (1 - p.discount_pct / 100) * (1 - (user.maxDiscount ?? 0) / 100);
+      lowest += own * n; settled += (agreed.has(item.id) ? agreed.get(item.id) * share : own) * n; asked += lineAmount(l);
     }
-    const allowed = Math.max(standard * (user.maxDiscount ?? 0) / 100, current?.discount ?? 0);
-    return asked - (Number(body.discount) || 0) < standard - allowed - body.lines.length;
+    return asked - (Number(body.discount) || 0) < Math.min(lowest, settled) - body.lines.length;
   }
   function needs(route, body, user, id) {
     const out = [];
     if (/^\/api\/(orders|quotes)/.test(route.path) && ['POST', 'PUT'].includes(route.method) && !route.action && !user.can.includes('price')) {
-      const kind = route.path.startsWith('/api/orders') ? 'order' : 'quote'; const current = id && one('SELECT id, discount FROM sales_docs WHERE id=? AND kind=?', id, kind);
+      const kind = route.path.startsWith('/api/orders') ? 'order' : 'quote'; const current = id && one('SELECT id, discount, subtotal FROM sales_docs WHERE id=? AND kind=?', id, kind);
       if (underPriced(body, user, current && { ...current, lines: all('SELECT item_id, unit_price, discount_pct FROM sales_lines WHERE doc_id=?', id) })) out.push('price');
     }
     if (/^\/api\/customers/.test(route.path) && ['POST', 'PUT'].includes(route.method) && !user.can.includes('customers')) {
@@ -233,11 +234,15 @@ export function createPlatform({ db, config: file, seed, demoEnabled = false, im
     return out;
   }
   // Selling on credit is only known once the order is written, so it is checked right before the commit.
-  function leavesDebt(path, body, id) {
+  function leavesDebt(path, id) {
     if (!/^\/api\/orders/.test(path)) return false;
-    const orderId = id ?? one("SELECT id FROM sales_docs WHERE kind='order' ORDER BY rowid DESC LIMIT 1")?.id; const doc = orderId && one('SELECT customer_id FROM sales_docs WHERE id=?', orderId); if (!doc) return false;
+    return owedOn(id ?? one("SELECT id FROM sales_docs WHERE kind='order' ORDER BY rowid DESC LIMIT 1")?.id) > 0;
+  }
+  // What the customer owes on an order, without the cash a carrier is still to collect.
+  function owedOn(orderId) {
+    const doc = orderId && one('SELECT customer_id FROM sales_docs WHERE id=?', orderId); if (!doc) return 0;
     const cod = one("SELECT coalesce(sum(cod),0) AS n FROM shipments WHERE order_id=? AND receipt_id IS NULL AND status NOT IN ('returned','cancelled')", orderId).n;
-    return (books(doc.customer_id).orders.get(orderId)?.outstanding ?? 0) > cod;
+    return Math.max(0, (books(doc.customer_id).orders.get(orderId)?.outstanding ?? 0) - cod);
   }
 
   // ---------- log ----------
@@ -301,11 +306,13 @@ export function createPlatform({ db, config: file, seed, demoEnabled = false, im
     if (config.shifts === 'required' && takesMoney && !shift) throw Object.assign(new HttpError(409, 'Mở ca trước khi thu chi tiền.'), { need: 'shift' });
     const before = method === 'PUT' && id ? one(path.startsWith('/api/items') ? 'SELECT price FROM items WHERE id=?' : path.startsWith('/api/customers') ? 'SELECT * FROM customers WHERE id=?' : 'SELECT ? AS id', id) : null;
     const gone = method === 'DELETE' ? targetOf(path, id) : ''; let logged = false; const label = typeof route?.label === 'function' ? route.label(body ?? {}) : route?.label;
+    const parcel = method !== 'GET' && /^\/api\/shipments\/[\w-]+(\/status)?$/.test(path) ? one('SELECT order_id FROM shipments WHERE id=?', id)?.order_id : null; const owed = parcel ? owedOn(parcel) : 0;
     let target = '';
     sales.scope.shift = shift?.id ?? null;
     sales.hooks.commit = () => {
       if (logged) return; logged = true;
-      if (!may(user, 'credit|stock') && /^\/api\/orders/.test(path) && leavesDebt(path, body, id)) demand('credit');
+      if (!may(user, 'credit|stock') && /^\/api\/orders/.test(path) && leavesDebt(path, id)) demand('credit');
+      if (parcel && !may(user, 'credit|stock') && owedOn(parcel) > owed) demand('credit'); // less cash on delivery means the customer owes it instead
       target = gone || targetOf(path, id);
       if (label) audit(user, label, { event: route.event, target, detail: [describe(path, body ?? {}, id, before), method === 'POST' && !action ? money(path, id) : ''].filter(Boolean).join(' · '), approved: approver?.name ?? '' });
       if (key) { run('INSERT INTO requests(key,user_id,route,at) VALUES (?,?,?,?)', key, user.id, `${method} ${path}`, Date.now()); }
@@ -334,7 +341,7 @@ export function createPlatform({ db, config: file, seed, demoEnabled = false, im
     if (path === '/api/settings') { tx(() => saveSettings(body)); return ok(200, publicConfig(user)); }
     if (path.startsWith('/api/import/')) return importer.run(path.split('/').at(-1), body);
     if (/^\/api\/shift\/(open|move|close)$/.test(path)) { const shiftId = tx(() => shiftAction(path.split('/').at(-1), body, user)); return ok(200, shiftView(one('SELECT * FROM shifts WHERE id=?', shiftId))); }
-    if (path === '/api/demo/reset') { tx(() => { run('DELETE FROM shifts'); run('DELETE FROM requests'); }); for (const k of Object.keys(stored)) delete stored[k]; run('DELETE FROM settings'); loadRoles(); Object.assign(config, structuredClone({ ...DEFAULTS, ...file })); const out = sales.handle(method, path, params, body); run('DELETE FROM users'); demoPeople(); staffList(); return out; }
+    if (path === '/api/demo/reset') { tx(() => { run('DELETE FROM shifts'); run('DELETE FROM requests'); }); for (const k of Object.keys(stored)) delete stored[k]; run('DELETE FROM settings'); loadRoles(); for (const k of Object.keys(config)) delete config[k]; Object.assign(config, structuredClone({ ...DEFAULTS, ...file })); const out = sales.handle(method, path, params, body); run('DELETE FROM users'); demoPeople(); staffList(); return out; }
     return sales.handle(method, path, params, body);
   }
 

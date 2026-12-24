@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -163,7 +163,8 @@ test('first run, sign in, sign out, password change, backup', async (t) => {
 test('mounted in another web app under a path, with its own sign-in', async (t) => {
   const people = { an: { id: 7, name: 'An', role: 'cashier' }, la: { id: 8, name: 'La', role: 'unknown' } }; const events = [];
   const s = await serve({ base: '/ban-hang', user: (req) => people[req.headers['x-user']] ?? null, onEvent: (e) => events.push(e) }, (h) => (req, res) => h(req, res, () => res.end('trang chính'))); t.after(s.stop); const a = s.browser();
-  assert.equal((await a('GET', '/')).text, 'trang chính'); assert.equal((await a('GET', '/ban-hangkhac')).text, 'trang chính'); assert.match((await a('GET', '/ban-hang/don-hang')).text, /<base href="\/ban-hang\/"/);
+  assert.equal((await a('GET', '/')).text, 'trang chính'); assert.equal((await a('GET', '/ban-hangkhac')).text, 'trang chính'); const page = (await a('GET', '/ban-hang/don-hang')).text;
+  if (existsSync(new URL('../dist/index.html', import.meta.url))) assert.match(page, /<base href="\/ban-hang\/"/); else assert.match(page, /npm run build/); // tests also run before the first build
   assert.equal((await a('GET', '/ban-hang/api/config')).body.auth.mode, 'host'); assert.equal((await a('GET', '/ban-hang/api/customers')).status, 401);
   const an = { 'x-user': 'an' }; assert.equal((await a('GET', '/ban-hang/api/customers', null, an)).status, 200); assert.equal((await a('POST', '/ban-hang/api/customers', { name: 'K' }, an)).status, 201); assert.equal((await a('GET', '/ban-hang/api/audit', null, an)).status, 403);
   assert.equal((await a('GET', '/ban-hang/api/customers', null, { 'x-user': 'la' })).status, 403); assert.deepEqual(events.map((e) => [e.type, e.target, e.user.name]), [['customer.created', 'K', 'An']]);

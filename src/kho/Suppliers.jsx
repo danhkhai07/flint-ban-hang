@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, normalize, DOC_TYPES, STATUS, useLocation, navigate, replaceUrl } from '../lib.js';
-import { Icon } from '../icons.jsx';
-import { Open, PageHead, Modal, Field, Badge, statusTone, Empty, MoneyInput, Link, FilterBar, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, statusTone, Empty, MoneyInput, Link, Tabs, dateRange } from '../ui.jsx';
+import { List, Person, State, Money, Entry, Info, ago } from '../list.jsx';
 
 function SupplierForm({ supplier, config, onClose, onSaved }) {
   const [form, setForm] = useState(supplier ?? { code: '', name: '', contact: '', phone: '', email: '', tax_code: '', address: '', note: '', opening_payable: 0, active: true });
@@ -40,6 +40,11 @@ function SupplierDetail({ id, config, onClose, onEdit, onChanged, toast }) {
     try { await api(`/api/suppliers/${id}/payments`, 'POST', pay); setPay({ ...pay, amount: 0, note: '' }); reload(); onChanged(); toast('Đã ghi nhận thanh toán.'); }
     catch (x) { setErr(x.message); }
   }
+  async function cancelPayment(p) {
+    if (!window.confirm(`Hủy khoản trả ${fmtMoney(p.amount)}? Nợ cần trả sẽ tăng lại.`)) return;
+    setErr('');
+    try { await api(`/api/suppliers/${id}/payments/${p.id}/cancel`, 'POST', {}); reload(); onChanged(); toast('Đã hủy khoản trả.'); } catch (x) { setErr(x.message); }
+  }
   return <Modal sheet title={s ? `${s.code} · ${s.name}` : 'Đang tải…'} onClose={onClose}
     footer={s && <><button className="button" onClick={() => onEdit(s)}>Sửa thông tin</button>
       <button className="button" onClick={() => navigate('/tra-hang-nhap/moi?supplier=' + s.id)}>Trả hàng</button>
@@ -59,7 +64,7 @@ function SupplierDetail({ id, config, onClose, onEdit, onChanged, toast }) {
           <div className="wide pay-acts">{s.payable > 0 && pay.amount !== s.payable && <button type="button" className="fill" onClick={() => setPay({ ...pay, amount: s.payable })}>Trả hết {fmtMoney(s.payable)}</button>}<button className="button primary" disabled={!pay.amount}>Ghi nhận</button></div>
         </form>
         {err && <p className="form-error">{err}</p>}
-        {s.payments.length ? <ul className="history">{s.payments.map((p) => <Entry key={p.id} icon="money" title={<b>{p.method}</b>} sub={[fmtDate(p.occurred_at), p.note].filter(Boolean).join(' · ')} value={fmtMoney(p.amount)} />)}</ul> : <Empty>Chưa có thanh toán.</Empty>}
+        {s.payments.length ? <ul className="history">{s.payments.map((p) => <Entry key={p.id} icon="money" title={<b>{p.method}</b>} sub={[fmtDate(p.occurred_at), p.note].filter(Boolean).join(' · ')} value={fmtMoney(p.amount)} note={!p.document_id && <button type="button" className="linkish" onClick={() => cancelPayment(p)}>Hủy</button>} />)}</ul> : <Empty>Chưa có thanh toán.</Empty>}
       </>}
     </>}
   </Modal>;

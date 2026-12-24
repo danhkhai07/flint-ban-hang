@@ -15,7 +15,7 @@ function ghostOf(el, parent) {
   return copy;
 }
 
-// A page replaces the one before it in a single step. While its first rows are on their way the old page stays in view, for 0.4 s at most.
+// A page replaces the one before it in a single step. While its first rows are on their way the old page stays in view, for a quarter of a second at most.
 const WAITS = '[data-wait]'; const opened = new Set(); let leaving = null;
 export function Page({ path, children }) {
   const ref = useRef(null); const [seen] = useState(() => opened.has(path));
@@ -24,7 +24,7 @@ export function Page({ path, children }) {
     const show = () => { clearTimeout(timer); watch?.disconnect(); if (old) old.remove(); el.hidden = false; };
     if (old && el.querySelector(WAITS)) {
       old.inert = true; old.setAttribute('aria-hidden', 'true'); old.setAttribute(HELD, ''); el.before(old); el.hidden = true;
-      watch = new MutationObserver(() => { if (!el.querySelector(WAITS)) show(); }); watch.observe(el, { childList: true, subtree: true }); timer = setTimeout(show, 400);
+      watch = new MutationObserver(() => { if (!el.querySelector(WAITS)) show(); }); watch.observe(el, { childList: true, subtree: true }); timer = setTimeout(show, 250);
     }
     return () => { const shown = el.hidden ? old : el; show(); leaving = shown; queueMicrotask(() => { if (leaving === shown) leaving = null; }); };
   }, []);

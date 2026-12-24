@@ -9,10 +9,11 @@ const ORDER = ['home', 'box', 'order', 'users', 'doc'];
 function Entry({ section, on, within, open, setOpen, right }) {
   const label = <><Icon name={section.icon} size={18} /><span>{section.label}</span></>;
   if (section.links.length === 1) return <li><Link to={section.links[0][0]} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>{label}</Link></li>;
+  // Closed after the link has done its work: closing on the way down removes the link first, and the browser then loads the whole app again.
   const close = () => setOpen(''); const shown = open === section.label;
   return <li onMouseEnter={() => setOpen(section.label)} onMouseLeave={close}>
     <button type="button" className={on ? 'on' : ''} aria-expanded={shown} aria-haspopup="true" onClick={() => setOpen(section.label)}>{label}</button>
-    {shown && <Drop className={'top-drop' + (right ? ' right' : '')}><ul>{section.links.map(([to, text]) => <li key={to}><Link to={to} aria-current={within(to) ? 'page' : undefined} onClickCapture={close}>{text}</Link></li>)}</ul></Drop>}
+    {shown && <Drop className={'top-drop' + (right ? ' right' : '')}><ul onClick={close}>{section.links.map(([to, text]) => <li key={to}><Link to={to} aria-current={within(to) ? 'page' : undefined}>{text}</Link></li>)}</ul></Drop>}
   </li>;
 }
 

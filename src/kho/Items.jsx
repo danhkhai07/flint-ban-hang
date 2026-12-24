@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtQty, fmtDateTime, normalize, DOC_TYPES, qtyStep, useLocation, downloadCsv } from '../lib.js';
 import { PageHead, Modal, Field, Empty, MoneyInput, Link, Photo } from '../ui.jsx';
-import { List, Lead, Product, State, Money } from '../list.jsx';
+import { List, Product, State, Money, Entry, Info } from '../list.jsx';
 import Import from '../pages/Import.jsx';
 
 // Shrinks a chosen photo in the browser, so the database only keeps a small picture.
@@ -15,32 +15,18 @@ async function shrink(file, size = 360) {
 export function ItemDetail({ id, config, onClose, onEdit }) {
   const { data, error } = useApi('/api/items/' + id);
   const reasons = Object.fromEntries(config.issueReasons.map((r) => [r.id, r.label]));
-  return <Modal title={data ? `${data.code} · ${data.name}` : 'Đang tải…'} onClose={onClose} wide
-    footer={onEdit && data && <button className="button" onClick={() => onEdit(data)}>Sửa thông tin</button>}>
+  return <Modal sheet title={data?.code ?? 'Đang tải…'} onClose={onClose}
+    footer={onEdit && data && <button className="button primary" onClick={() => onEdit(data)}>Sửa thông tin</button>}>
     {error && <p className="form-error">{error}</p>}
     {data && <>
-      <dl className="facts">
-        <div><dt>Nhóm</dt><dd>{data.category ?? '—'}</dd></div>
-        <div><dt>Đơn vị</dt><dd>{data.unit}</dd></div>
-        {can('cost') && <div><dt>Giá vốn</dt><dd>{fmtMoney(data.cost)}</dd></div>}
-        <div><dt>Giá bán</dt><dd>{fmtMoney(data.price)}</dd></div>
-        <div><dt>Định mức tồn</dt><dd>{fmtQty(data.min_stock)}</dd></div>
-        {config.itemFields.map((f) => <div key={f.id}><dt>{f.label}</dt><dd>{data.fields[f.id] || '—'}</dd></div>)}
-      </dl>
-      <h3>Tồn theo {config.labels.warehouse.toLowerCase()}</h3>
-      <div className="chips">{data.balances.map((b) => <span key={b.warehouse_id} className="chip">{b.name}: <b>{fmtQty(b.qty)}</b> {data.unit}</span>)}
-        <span className="chip strong">Tổng: <b>{fmtQty(data.on_hand)}</b> {data.unit}</span></div>
+      <div className="item-hero"><Photo item={data} config={config} /><div><h3>{data.name}</h3><strong>{fmtMoney(data.price)}<small> {config.currency.symbol}/{data.unit}</small></strong>
+        {!data.active ? <State>Ngừng bán</State> : data.on_hand <= 0 ? <State tone="red">Hết hàng</State> : data.on_hand <= data.min_stock ? <State tone="amber">Dưới mức {fmtQty(data.min_stock)}</State> : <State tone="green">Còn hàng</State>}</div></div>
+      <dl className="stock-by">{data.balances.map((b) => <div key={b.warehouse_id}><dt>{b.name}</dt><dd>{fmtQty(b.qty)}</dd></div>)}<div className="all"><dt>Tổng tồn</dt><dd>{fmtQty(data.on_hand)} <small>{data.unit}</small></dd></div></dl>
+      <Info rows={[['Nhóm', data.category], ['Giá vốn', can('cost') && fmtMoney(data.cost)], ['Định mức tồn', data.min_stock > 0 && fmtQty(data.min_stock)], ['Mã vạch', data.barcode], ...config.itemFields.map((f) => [f.label, data.fields[f.id]]), ['Ghi chú', data.note]]} />
       <h3>Thẻ kho</h3>
-      {data.ledger.length ? <div className="table-wrap"><table className="table compact">
-        <thead><tr><th>Thời gian</th><th>Chứng từ</th><th>Kho</th><th className="num">Phát sinh</th><th className="num">Tồn sau</th>{can('cost') && <th className="num">Giá vốn</th>}</tr></thead>
-        <tbody>{data.ledger.map((l) => <tr key={l.id}>
-          <td>{fmtDateTime(l.occurred_at)}</td>
-          <td>{l.return_id ? <Link to={'/tra-hang?open=' + l.return_id}>{l.number}</Link> : l.number ? <Link to={DOC_TYPES[l.type].path + '?open=' + l.document_id}>{l.number}</Link> : '—'}{' '}
-            <span className="muted">{l.reversal ? 'Hủy phiếu' : l.return_id ? 'Khách trả hàng' : l.type === 'issue' ? reasons[l.reason] : DOC_TYPES[l.type]?.short}</span></td>
-          <td>{l.warehouse_name}</td>
-          <td className={'num ' + (l.delta > 0 ? 'text-green' : 'text-danger')}>{l.delta > 0 ? '+' : ''}{fmtQty(l.delta)}</td>
-          <td className="num">{fmtQty(l.balance_after)}</td>{can('cost') && <td className="num muted">{fmtMoney(l.unit_cost)}</td>}
-        </tr>)}</tbody></table></div> : <Empty>Chưa có phát sinh.</Empty>}
+      {data.ledger.length ? <ul className="history">{data.ledger.map((l) => { const name = l.reversal ? 'Hủy phiếu' : l.return_id ? 'Khách trả hàng' : l.type === 'issue' ? reasons[l.reason] : DOC_TYPES[l.type]?.short;
+        return <Entry key={l.id} icon={l.delta > 0 ? 'plus' : 'minus'} title={l.return_id ? <Link to={'/tra-hang?open=' + l.return_id}>{name} {l.number}</Link> : l.number ? <Link to={DOC_TYPES[l.type].path + '?open=' + l.document_id}>{name} {l.number}</Link> : name ?? '—'}
+          sub={[fmtDateTime(l.occurred_at), l.warehouse_name, can('cost') && 'vốn ' + fmtMoney(l.unit_cost)].filter(Boolean).join(' · ')} value={(l.delta > 0 ? '+' : '') + fmtQty(l.delta)} tone={l.delta > 0 ? 'text-green' : ''} note={'còn ' + fmtQty(l.balance_after)} />; })}</ul> : <Empty>Chưa có phát sinh.</Empty>}
     </>}
   </Modal>;
 }
@@ -156,7 +142,7 @@ export function Stock({ config }) {
       { key: 'category', label: 'Nhóm', type: 'select', options: (categories ?? []).map((c) => [c, c]) },
     ] }}
       columns={[
-        { key: 'item', title: config.labels.item, at: 'main', cell: (r) => <Lead title={r.name} sub={r.code} /> },
+        { key: 'item', title: config.labels.item, at: 'main', cell: (r) => <Product item={r} config={config} sub={r.code} /> },
         ...(!wh && active.length > 1 ? active.map((w) => ({ key: w.id, title: w.name, num: true, cell: (r) => <span className="quiet">{fmtQty(r.per_warehouse[w.id] ?? 0)}</span> })) : []),
         { key: 'qty', title: wh ? 'Tồn' : 'Tổng tồn', num: true, at: 'end', cell: (r) => <Level qty={r.qty} min={r.min_stock} unit={r.unit} strong /> },
         ...(can('cost') ? [{ key: 'cost', title: 'Giá vốn', num: true, cell: (r) => <Money value={r.cost} quiet /> }, { key: 'value', title: 'Giá trị tồn', num: true, at: 'side', cell: (r) => <Money value={r.value} quiet /> }] : []),

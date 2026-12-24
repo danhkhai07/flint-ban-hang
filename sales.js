@@ -576,8 +576,9 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
   function getReturn(id) {
     const r = one(`${returnSelect} WHERE r.id=?`, id);
     if (!r) throw missing();
+    const images = extras.images();
     return { ...r, cancelled: Boolean(r.cancelled), pending: pendingRefund(r, books(r.customer_id).accounts.get(r.customer_id)),
-      lines: all('SELECT l.*, i.code, i.name, i.unit FROM sales_return_lines l JOIN items i ON i.id=l.item_id WHERE l.return_id=? ORDER BY l.id', id),
+      lines: all('SELECT l.*, i.code, i.name, i.unit FROM sales_return_lines l JOIN items i ON i.id=l.item_id WHERE l.return_id=? ORDER BY l.id', id).map((l) => ({ ...l, image: images[l.item_id] ?? '' })),
       receipts: all('SELECT * FROM receipts WHERE return_id=? AND cancelled=0 ORDER BY occurred_at', id) };
   }
 
@@ -807,6 +808,7 @@ export function createSales({ db, config, seed, demoEnabled, imageUrls = false }
       const moves = m[1] && new Map(all('SELECT m.ledger_id, r.id, r.number FROM return_moves m JOIN sales_returns r ON r.id=m.return_id').map((r) => [r.ledger_id, r]));
       if (moves) for (const l of out.body.ledger) if (moves.has(l.id)) Object.assign(l, { type: 'customer_return', return_id: moves.get(l.id).id, number: moves.get(l.id).number });
     }
+    if (method === 'GET' && (path === '/api/stock' || /^\/api\/documents\/[\w-]+$/.test(path))) { const images = extras.images(); for (const i of out.body.lines ?? out.body) i.image = images[i.item_id ?? i.id] ?? ''; }
     if (method === 'GET' && (m = /^\/api\/documents\/([\w-]+)$/.exec(path))) out.body.order = one('SELECT s.id, s.number FROM order_issues oi JOIN sales_docs s ON s.id=oi.order_id WHERE oi.document_id=?', m[1]) ?? null;
     return out;
   }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDate, fmtDateTime, moneyWords, useLocation, navigate, toLocalInput } from '../lib.js';
-import { PageHead, Modal, Field, Badge, MoneyInput, Link, Combo, dateRange } from '../ui.jsx';
-import { List, Lead, State, Money, byDay, clock, under } from '../list.jsx';
+import { PageHead, Modal, Field, MoneyInput, Link, Combo, dateRange } from '../ui.jsx';
+import { List, Lead, State, Money, Info, byDay, clock, under } from '../list.jsx';
 import { CompanyHead } from '../print.jsx';
 
 const KIND = { collect: 'Phiếu thu', refund: 'Phiếu chi hoàn tiền' };
@@ -41,22 +41,28 @@ function ReceiptDetail({ id, config, onClose, onChanged, toast }) {
     if (!window.confirm(`Hủy ${r.number}? Công nợ của khách sẽ được tính lại.`)) return;
     try { await api(`/api/receipts/${id}/cancel`, 'POST', {}); reload(); onChanged(); toast(`Đã hủy ${r.number}.`); } catch (e) { setErr(e.message); }
   }
-  return <Modal title={r ? `${KIND[r.kind]} ${r.number}` : 'Đang tải…'} onClose={onClose}
-    footer={r && <><button className="button" onClick={() => window.print()}>In phiếu</button>{!r.cancelled && <button className="button danger" onClick={cancel}>Hủy phiếu</button>}</>}>
+  return <Modal sheet title={r ? `${KIND[r.kind]} ${r.number}` : 'Đang tải…'} sub={r && <p className="muted small">{fmtDateTime(r.occurred_at)}</p>} onClose={onClose}
+    footer={r && <>{!r.cancelled && <button className="button danger" onClick={cancel}>Hủy phiếu</button>}<button className="button primary" onClick={() => window.print()}>In phiếu</button></>}>
     {error && <p className="form-error">{error}</p>}
-    {r && <div className="printable"><div className="print-only"><CompanyHead config={config} /></div>
-      <div className="print-only print-head"><h2>{KIND[r.kind].toUpperCase()}</h2><p>Số: {r.number} · Ngày {fmtDate(r.occurred_at)}</p></div>
+    {r && <div className="no-print">
+      <div className="sheet-hero"><div><Link to={'/khach-hang?open=' + r.customer_id}>{r.customer_name}</Link><strong className={r.cancelled ? 'struck' : ''}>{fmtMoney(r.amount)}<small> {config.currency.symbol}</small></strong></div>
+        <State tone={r.cancelled ? 'gray' : 'green'}>{r.cancelled ? 'Đã hủy' : 'Đã ghi sổ'}</State></div>
+      <Info rows={[['Hình thức', r.method], r.return_id ? [config.labels.return, <Link to={'/tra-hang?open=' + r.return_id}>{r.return_number}</Link>] : [config.labels.order, r.order_id ? <Link to={'/don-hang?open=' + r.order_id}>{r.order_number}</Link> : 'Trừ công nợ chung'],
+        ['Bằng chữ', config.currency.code === 'VND' && moneyWords(r.amount)], ['Địa chỉ', r.customer_address], ['Nội dung', r.note]]} />
+    </div>}
+    {r && <div className="print-only"><CompanyHead config={config} />
+      <div className="print-head"><h2>{KIND[r.kind].toUpperCase()}</h2><p>Số: {r.number} · Ngày {fmtDate(r.occurred_at)}</p></div>
       <dl className="facts">
-        <div className="wide"><dt>{r.kind === 'collect' ? 'Người nộp tiền' : 'Người nhận tiền'}</dt><dd><Link to={'/khach-hang?open=' + r.customer_id}>{r.customer_name}</Link></dd></div>
+        <div className="wide"><dt>{r.kind === 'collect' ? 'Người nộp tiền' : 'Người nhận tiền'}</dt><dd>{r.customer_name}</dd></div>
         {r.customer_address && <div className="wide"><dt>Địa chỉ</dt><dd>{r.customer_address}</dd></div>}
         <div><dt>Số tiền</dt><dd><b>{fmtMoney(r.amount)} {config.currency.symbol}</b></dd></div><div><dt>Hình thức</dt><dd>{r.method}</dd></div>
         {config.currency.code === 'VND' && <div className="wide"><dt>Bằng chữ</dt><dd>{moneyWords(r.amount)}</dd></div>}
         <div><dt>Thời gian</dt><dd>{fmtDateTime(r.occurred_at)}</dd></div>
-        <div><dt>{r.return_id ? config.labels.return : config.labels.order}</dt><dd>{r.return_id ? <Link to={'/tra-hang?open=' + r.return_id}>{r.return_number}</Link> : r.order_id ? <Link to={'/don-hang?open=' + r.order_id}>{r.order_number}</Link> : 'Trừ công nợ chung'}</dd></div>
-        <div className="no-print"><dt>Trạng thái</dt><dd><Badge tone={r.cancelled ? 'red' : 'green'}>{r.cancelled ? 'Đã hủy' : 'Đã ghi sổ'}</Badge></dd></div>
+        <div><dt>{r.return_id ? config.labels.return : config.labels.order}</dt><dd>{r.return_number ?? r.order_number ?? 'Trừ công nợ chung'}</dd></div>
+        {r.cancelled && <div><dt>Trạng thái</dt><dd>Đã hủy</dd></div>}
         {r.note && <div className="wide"><dt>Nội dung</dt><dd>{r.note}</dd></div>}
       </dl>
-      <div className="print-only signatures"><div>Người lập</div><div>{r.kind === 'collect' ? 'Người nộp' : 'Người nhận'}</div><div>Thủ quỹ</div></div></div>}
+      <div className="signatures"><div>Người lập</div><div>{r.kind === 'collect' ? 'Người nộp' : 'Người nhận'}</div><div>Thủ quỹ</div></div></div>}
     {err && <p className="form-error" role="alert">{err}</p>}
   </Modal>;
 }

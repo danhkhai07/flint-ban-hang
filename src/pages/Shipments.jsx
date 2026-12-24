@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtDateTime, useLocation, navigate, SHIP, SHIP_ACTION, SHIP_TONES } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Link, Menu, MoneyInput, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, Link, Menu, MoneyInput, dateRange } from '../ui.jsx';
 import { List, Lead, State, Money, byDay, under } from '../list.jsx';
 
 // Create (for an order) or edit a shipment.
@@ -36,8 +36,8 @@ function ShipmentDetail({ id, config, onClose, onChanged, toast }) {
   return <><Modal sheet title={`Vận đơn ${h.number}`} sub={<p className="muted small">{fmtDateTime(h.occurred_at)}</p>} onClose={onClose}
     footer={<><Menu items={[...h.next.filter((s) => s !== main).map((s) => ({ label: SHIP_ACTION[s], danger: ['cancelled', 'failed'].includes(s), onClick: () => setSub(s) })), !['returned', 'cancelled'].includes(h.status) && { label: 'Sửa thông tin giao', onClick: () => setSub('edit') }]} />
       {main && <button className="button primary" onClick={() => setSub(main)}>{SHIP_ACTION[main]}</button>}{collectable && <button className="button primary" onClick={() => setSub('cod')}>Đã nhận tiền thu hộ</button>}</>}>
-    <div className="sheet-hero"><div><span className="muted">{h.cod ? 'Thu hộ khi giao' : 'Không thu hộ'}</span><strong>{fmtMoney(h.cod)}<small> {config.currency.symbol}</small></strong>{h.cod > 0 && <span className={h.cod_pending ? 'text-warn' : 'text-green'}>{h.receipt_number ? 'Đã nhận tiền' : h.cod_pending ? 'Chưa nhận tiền' : ''}</span>}</div><Badge tone={SHIP_TONES[h.status]}>{SHIP[h.status]}</Badge></div>
-    <dl className="info">{[['Người nhận', h.recipient], ['Điện thoại', <a href={'tel:' + h.phone.replace(/\s/g, '')}>{h.phone}</a>], ['Địa chỉ', h.address], ['Đơn vị giao', h.carrier], ['Mã vận đơn', h.tracking], ['Số kiện', h.packages], ['Phí trả đơn vị giao', h.cost > 0 && fmtMoney(h.cost)], ['Ghi chú', h.note],
+    <div className="sheet-hero"><div>{h.cod > 0 ? <><span className="muted">Thu hộ khi giao</span><strong>{fmtMoney(h.cod)}<small> {config.currency.symbol}</small></strong></> : <><span className="muted">Giao cho, không thu hộ</span><strong className="name">{h.recipient}</strong></>}{h.cod > 0 && <span className={h.cod_pending ? 'text-warn' : 'text-green'}>{h.receipt_number ? 'Đã nhận tiền' : h.cod_pending ? 'Chưa nhận tiền' : ''}</span>}</div><State tone={SHIP_TONES[h.status]}>{SHIP[h.status]}</State></div>
+    <dl className="info">{[['Người nhận', h.cod > 0 && h.recipient], ['Điện thoại', <a href={'tel:' + h.phone.replace(/\s/g, '')}>{h.phone}</a>], ['Địa chỉ', h.address], ['Đơn vị giao', h.carrier], ['Mã vận đơn', h.tracking], ['Số kiện', h.packages], ['Phí trả đơn vị giao', h.cost > 0 && fmtMoney(h.cost)], ['Ghi chú', h.note],
       ['Đơn hàng', <Link to={'/don-hang?open=' + h.order_id}>{h.order_number}</Link>], ['Phiếu xuất', h.document_number && <Link to={'/xuat-kho?open=' + h.document_id}>{h.document_number}</Link>], ['Phiếu thu', h.receipt_number && <Link to={'/thu-tien?open=' + h.receipt_id}>{h.receipt_number}</Link>], ['Phiếu trả', h.return_number && <Link to={'/tra-hang?open=' + h.return_id}>{h.return_number}</Link>]]
       .filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <h3>Hành trình</h3><ol className="journey">{[...h.history].reverse().map((s, i) => <li key={i}><b>{SHIP[s.status]}</b><small>{fmtDateTime(s.at)}{s.note && ' · ' + s.note}</small></li>)}</ol>

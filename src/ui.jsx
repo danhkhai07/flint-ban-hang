@@ -19,13 +19,16 @@ function useHeadSlot() {
   useLayoutEffect(() => { if (topMenu()) setSlot(document.querySelector('.head-search')); }, []);
   return slot;
 }
+// A row of tabs wider than the phone starts at the chosen one.
+function useInView(of, deps) { const ref = useRef(null); useLayoutEffect(() => { const row = ref.current; const on = row?.querySelector(of); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }, deps); return ref; }
 export function PageHead({ title, children, sub }) {
+  const row = useInView('[aria-current]', []);
   const section = useContext(Section); const here = section?.links.length > 1 && section.links.some(([to]) => to === section.path);
   return <div className="page-head">
     <div><h1>{here ? section.links.find(([to]) => to === section.path)[1] : title}</h1>{sub && <p className="muted">{sub}</p>}</div>
     {topMenu() && <div className="head-search" />}
     {children && <div className="page-actions">{children}</div>}
-    {here && <nav className="heads" aria-label={section.label}>{section.links.map(([to, label]) => <Link key={to} to={to} aria-current={to === section.path ? 'page' : undefined}>{label}</Link>)}</nav>}
+    {here && <nav className="heads" ref={row} aria-label={section.label}>{section.links.map(([to, label]) => <Link key={to} to={to} aria-current={to === section.path ? 'page' : undefined}>{label}</Link>)}</nav>}
   </div>;
 }
 
@@ -86,7 +89,8 @@ export function Photo({ item, config, className = '' }) {
 }
 
 export function Tabs({ tabs, value, onChange, label }) {
-  return <div className="tabs" role="tablist" aria-label={label}>{tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}<Thumb /></div>;
+  const row = useInView('[aria-selected="true"]', [value]);
+  return <div className="tabs" ref={row} role="tablist" aria-label={label}>{tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}<Thumb /></div>;
 }
 
 // Lists show the newest part first; the rest is loaded on request.
@@ -153,10 +157,10 @@ export function ItemPicker({ onPick, warehouseId, exclude = [], sale }) {
         if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
         if (e.key === 'Enter' && items[active]) { e.preventDefault(); pick(items[active]); }
       }} />
-    {open && items.length > 0 && <Drop as="ul" className={'picker-list' + (sale ? ' with-photo' : '')} role="listbox">
+    {open && items.length > 0 && <Drop as="ul" className="picker-list with-photo" role="listbox">
       {items.map((i, idx) => <li key={i.id} role="option" aria-selected={idx === active} className={idx === active ? 'active' : ''}
         onMouseDown={(e) => { e.preventDefault(); pick(i); }}>
-        {sale && <Photo item={i} />}<span><b>{i.code}</b> {i.name}</span>
+        <Photo item={i} /><span><b>{i.code}</b> {i.name}</span>
         {sale ? <span className="muted">Bán được <b className={i.available <= 0 ? 'text-danger' : ''}>{fmtQty(i.available)}</b> {i.unit} · {fmtMoney(i.price)}</span>
           : <span className="muted">Tồn {fmtQty(i.qty)} {i.unit} · Vốn {fmtMoney(i.cost)}</span>}
       </li>)}

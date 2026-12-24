@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtQty, fmtDate, fmtDateTime, DOC_TYPES, STATUS, navigate, useLocation, toLocalInput, qtyStep, replaceUrl } from '../lib.js';
 import { Icon } from '../icons.jsx';
-import { Open, PageHead, Modal, Field, Badge, statusTone, Empty, MoneyInput, ItemPicker, Link, FilterBar, dateRange } from '../ui.jsx';
+import { PageHead, Modal, Field, Menu, Photo, statusTone, Empty, MoneyInput, ItemPicker, Link, dateRange } from '../ui.jsx';
+import { List, Lead, State, Money, Line, Info, byDay, under } from '../list.jsx';
 
 const hasMoney = (type) => type === 'receipt' || type === 'supplier_return';
 
@@ -27,52 +28,60 @@ export function DocumentDetail({ id, config, onClose, onChanged, toast }) {
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
   const t = doc && DOC_TYPES[doc.type];
-  return <Modal wide title={doc ? `${t.label} ${doc.number}` : 'Đang tải…'} onClose={onClose}
+  const money = doc && hasMoney(doc.type); const signed = (n) => (n > 0 ? '+' : '') + fmtQty(n);
+  return <Modal sheet title={doc ? `${t.label} ${doc.number}` : 'Đang tải…'} sub={doc && <p className="muted small">{fmtDateTime(doc.occurred_at)}</p>} onClose={onClose}
     footer={doc && <>
-      <button className="button" onClick={() => window.print()}>In phiếu</button>
-      {doc.status === 'draft' && <>
-        <button className="button danger" disabled={busy} onClick={() => act('delete', 'Xóa phiếu tạm này?')}>Xóa</button>
-        <button className="button" onClick={() => navigate(`${t.path}/${doc.id}/sua`)}>Sửa</button>
+      <Menu items={[{ label: 'In phiếu', onClick: () => window.print() }, doc.status === 'draft' && { label: 'Xóa phiếu tạm', danger: true, onClick: () => act('delete', 'Xóa phiếu tạm này?') },
+        doc.status === 'completed' && { label: 'Hủy phiếu', danger: true, onClick: () => act('cancel', `Hủy ${doc.number}? Tồn kho sẽ được hoàn lại như trước khi lập phiếu.${doc.order ? ` Đơn ${doc.order.number} trở về trạng thái chưa xuất phần hàng này.` : ''}`) }]} />
+      {doc.status === 'draft' && <><button className="button" onClick={() => navigate(`${t.path}/${doc.id}/sua`)}>Sửa</button>
         <button className="button primary" disabled={busy} onClick={() => act('complete')}>Hoàn thành</button></>}
-      {doc.status === 'completed' && <button className="button danger" disabled={busy}
-        onClick={() => act('cancel', `Hủy ${doc.number}? Tồn kho sẽ được hoàn lại như trước khi lập phiếu.${doc.order ? ` Đơn ${doc.order.number} trở về trạng thái chưa xuất phần hàng này.` : ''}`)}>Hủy phiếu</button>}
     </>}>
     {error && <p className="form-error">{error}</p>}
-    {doc && <div className="printable">
-      <div className="print-only print-head"><b>{config.brand.name}</b><h2>{t.label.toUpperCase()}</h2><p>Số: {doc.number} · Ngày {fmtDate(doc.occurred_at)}</p></div>
+    {doc && <div className="no-print">
+      <div className="sheet-hero"><div>{doc.supplier_name ? <Link to={'/nha-cung-cap?open=' + doc.supplier_id}>{doc.supplier_name}</Link> : <span className="muted">{partyText(doc, reasons)}</span>}<strong>{fmtMoney(doc.total)}<small> {config.currency.symbol}</small></strong></div>
+        <State tone={statusTone[doc.status]}>{STATUS[doc.status]}</State></div>
+      {err && <p className="form-error" role="alert">{err}</p>}
+      <ul className="line-list">{doc.lines.map((l) => <Line key={l.id} item={l} config={config} sub={doc.type === 'count'
+        ? <>Thực tế {fmtQty(l.actual_qty)} {l.unit} · {l.book_qty == null ? `đang tồn ${fmtQty(l.stock)}` : <>sổ sách {fmtQty(l.book_qty)} · lệch <span className={l.qty > 0 ? 'text-green' : l.qty < 0 ? 'text-danger' : ''}>{signed(l.qty)}</span></>}</>
+        : <>{fmtQty(l.qty)} {l.unit} × {fmtMoney(l.unit_cost)}</>}>{fmtMoney(Math.round(l.qty * l.unit_cost))}</Line>)}</ul>
+      {doc.type === 'count' && doc.status === 'draft' && <p className="muted small">Chênh lệch được chốt khi hoàn thành phiếu.</p>}
+      <dl className="totals">
+        {doc.type === 'receipt' && doc.discount > 0 && <><div><dt>Tổng tiền hàng</dt><dd>{fmtMoney(doc.subtotal)}</dd></div><div><dt>Chiết khấu</dt><dd>−{fmtMoney(doc.discount)}</dd></div></>}
+        <div className="strong"><dt>{doc.type === 'count' ? 'Giá trị chênh lệch' : money ? 'Cần trả' : 'Giá trị hàng'}</dt><dd>{fmtMoney(doc.total)}</dd></div>
+        {doc.type === 'receipt' && <div><dt>Đã trả nhà cung cấp</dt><dd>{fmtMoney(doc.paid)}</dd></div>}
+      </dl>
+      <h3>Thông tin</h3><Info rows={[[doc.type === 'transfer' ? 'Từ kho' : config.labels.warehouse, doc.warehouse_name], ['Đến kho', doc.type === 'transfer' && doc.to_warehouse_name], ['Lý do', doc.type === 'issue' && reasons[doc.reason]],
+        [config.labels.order, doc.order && <Link to={'/don-hang?open=' + doc.order.id}>{doc.order.number}</Link>], ['Số chứng từ gốc', !doc.order && doc.ref], ['Ghi chú', doc.note]]} />
+    </div>}
+    {doc && <div className="print-only">
+      <div className="print-head"><b>{config.brand.name}</b><h2>{t.label.toUpperCase()}</h2><p>Số: {doc.number} · Ngày {fmtDate(doc.occurred_at)}</p></div>
       <dl className="facts">
-        <div><dt>Trạng thái</dt><dd><Badge tone={statusTone[doc.status]}>{STATUS[doc.status]}</Badge></dd></div>
-        <div><dt>Thời gian</dt><dd>{fmtDateTime(doc.occurred_at)}</dd></div>
+        <div><dt>Trạng thái</dt><dd>{STATUS[doc.status]}</dd></div>
         <div><dt>{doc.type === 'transfer' ? 'Từ kho' : config.labels.warehouse}</dt><dd>{doc.warehouse_name}</dd></div>
         {doc.type === 'transfer' && <div><dt>Đến kho</dt><dd>{doc.to_warehouse_name}</dd></div>}
-        {doc.supplier_name && <div><dt>{config.labels.supplier}</dt><dd><Link to={'/nha-cung-cap?open=' + doc.supplier_id}>{doc.supplier_code} · {doc.supplier_name}</Link></dd></div>}
+        {doc.supplier_name && <div><dt>{config.labels.supplier}</dt><dd>{doc.supplier_code} · {doc.supplier_name}</dd></div>}
         {doc.type === 'issue' && <div><dt>Lý do</dt><dd>{reasons[doc.reason]}</dd></div>}
-        {doc.order && <div><dt>{config.labels.order}</dt><dd><Link to={'/don-hang?open=' + doc.order.id}>{doc.order.number}</Link></dd></div>}
+        {doc.order && <div><dt>{config.labels.order}</dt><dd>{doc.order.number}</dd></div>}
         {doc.ref && !doc.order && <div><dt>Số chứng từ gốc</dt><dd>{doc.ref}</dd></div>}
         {doc.note && <div className="wide"><dt>Ghi chú</dt><dd>{doc.note}</dd></div>}
       </dl>
-      <div className="table-wrap"><table className="table compact fold detail">
+      <table className="table compact">
         <thead><tr><th>#</th><th>Mã</th><th>Tên</th><th>ĐVT</th>
-          {doc.type === 'count' ? <><th className="num">Tồn sổ sách</th><th className="num">Thực tế</th><th className="num">Chênh lệch</th></>
-            : <th className="num">Số lượng</th>}
-          <th className="num">{hasMoney(doc.type) ? 'Đơn giá' : 'Giá vốn'}</th><th className="num">Thành tiền</th></tr></thead>
-        <tbody>{doc.lines.map((l, i) => <tr key={l.id}><td className="muted desk">{i + 1}</td><td className="at-low"><b>{l.code}</b></td><td className="at-main">{l.name}</td><td className="desk">{l.unit}</td>
-          {doc.type === 'count' ? <><td className="num desk">{l.book_qty == null ? <span className="muted">{fmtQty(l.stock)}*</span> : fmtQty(l.book_qty)}</td>
-            <td className="num desk">{fmtQty(l.actual_qty)}</td>
-            <td className={'num at-side ' + (l.qty > 0 ? 'text-green' : l.qty < 0 ? 'text-danger' : '')}>{l.book_qty == null ? '—' : (l.qty > 0 ? '+' : '') + fmtQty(l.qty)}</td></>
-            : <td className="num at-side">{fmtQty(l.qty)}<span className="phone"> {l.unit}</span></td>}
-          <td className="num desk">{fmtMoney(l.unit_cost)}</td><td className="num at-end">{fmtMoney(Math.round(l.qty * l.unit_cost))}</td></tr>)}</tbody>
-      </table></div>
-      {doc.type === 'count' && doc.status === 'draft' && <p className="muted small">* Tồn hiện tại, chênh lệch được chốt khi hoàn thành phiếu.</p>}
+          {doc.type === 'count' ? <><th className="num">Tồn sổ sách</th><th className="num">Thực tế</th><th className="num">Chênh lệch</th></> : <th className="num">Số lượng</th>}
+          <th className="num">{money ? 'Đơn giá' : 'Giá vốn'}</th><th className="num">Thành tiền</th></tr></thead>
+        <tbody>{doc.lines.map((l, i) => <tr key={l.id}><td>{i + 1}</td><td><b>{l.code}</b></td><td>{l.name}</td><td>{l.unit}</td>
+          {doc.type === 'count' ? <><td className="num">{l.book_qty == null ? fmtQty(l.stock) + '*' : fmtQty(l.book_qty)}</td><td className="num">{fmtQty(l.actual_qty)}</td><td className="num">{l.book_qty == null ? '—' : signed(l.qty)}</td></>
+            : <td className="num">{fmtQty(l.qty)}</td>}
+          <td className="num">{fmtMoney(l.unit_cost)}</td><td className="num">{fmtMoney(Math.round(l.qty * l.unit_cost))}</td></tr>)}</tbody>
+      </table>
+      {doc.type === 'count' && doc.status === 'draft' && <p>* Tồn hiện tại, chênh lệch được chốt khi hoàn thành phiếu.</p>}
       <dl className="totals">
-        {doc.type === 'receipt' && <><div><dt>Tổng tiền hàng</dt><dd>{fmtMoney(doc.subtotal)}</dd></div>
-          <div><dt>Chiết khấu</dt><dd>{fmtMoney(doc.discount)}</dd></div></>}
-        <div className="strong"><dt>{doc.type === 'count' ? 'Giá trị chênh lệch' : hasMoney(doc.type) ? 'Cần trả' : 'Giá trị hàng'}</dt><dd>{fmtMoney(doc.total)}</dd></div>
+        {doc.type === 'receipt' && <><div><dt>Tổng tiền hàng</dt><dd>{fmtMoney(doc.subtotal)}</dd></div><div><dt>Chiết khấu</dt><dd>{fmtMoney(doc.discount)}</dd></div></>}
+        <div className="strong"><dt>{doc.type === 'count' ? 'Giá trị chênh lệch' : money ? 'Cần trả' : 'Giá trị hàng'}</dt><dd>{fmtMoney(doc.total)}</dd></div>
         {doc.type === 'receipt' && <div><dt>Đã trả NCC</dt><dd>{fmtMoney(doc.paid)}</dd></div>}
       </dl>
-      <div className="print-only signatures"><div>Người lập</div><div>{doc.type === 'receipt' ? 'Người giao' : 'Người nhận'}</div><div>Thủ kho</div></div>
+      <div className="signatures"><div>Người lập</div><div>{doc.type === 'receipt' ? 'Người giao' : 'Người nhận'}</div><div>Thủ kho</div></div>
     </div>}
-    {err && <p className="form-error" role="alert">{err}</p>}
   </Modal>;
 }
 
@@ -98,24 +107,22 @@ export function DocumentList({ type, config, toast }) {
   ];
   const { data, error, reload } = useApi('/api/documents?' + params);
   const reasons = Object.fromEntries(config.issueReasons.map((r) => [r.id, r.label]));
-  const partyLabel = type === 'transfer' ? 'Từ → đến' : type === 'issue' ? 'Lý do' : type === 'count' ? config.labels.warehouse : config.labels.supplier;
+  const done = (data ?? []).filter((d) => d.status === 'completed'); const sum = (list, k = 'total') => list.reduce((s, d) => s + d[k], 0); const owed = sum(done) - sum(done, 'paid');
   return <>
-    <PageHead title={t.short} sub={data ? `${data.length} phiếu · ${fmtMoney(data.filter((d) => d.status === 'completed').reduce((s, d) => s + d.total, 0))} ${config.currency.symbol} đã hoàn thành` : ''}>
-      <Link className="button primary" to={t.path + '/moi'}><Icon name="plus" size={16} />Tạo {t.label.toLowerCase()}</Link>
-    </PageHead>
-    <FilterBar q={q} onQ={setQ} placeholder={'Tìm theo số phiếu, ghi chú' + (hasMoney(type) ? ', NCC' : '')} values={f} onChange={setF} fields={fields} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table fold">
-      <thead><tr><th>Số phiếu</th><th>Thời gian</th><th>{partyLabel}</th>{type !== 'transfer' && type !== 'count' && <th>{config.labels.warehouse}</th>}
-        <th className="num">Số dòng</th><th className="num">{type === 'count' ? 'Lệch (giá trị)' : 'Giá trị'}</th>{type === 'receipt' && <th className="num">Đã trả</th>}<th>Trạng thái</th></tr></thead>
-      <tbody>{data?.map((d) => <tr key={d.id} className="clickable" onClick={() => setOpen(d.id)}>
-        <td className="at-main"><Open>{d.number}</Open>{d.note && <div className="muted small clip">{d.note}</div>}</td><td className="at-low">{fmtDateTime(d.occurred_at)}</td>
-        <td className="at-sub">{partyText(d, reasons)}</td>{type !== 'transfer' && type !== 'count' && <td className="desk">{d.warehouse_name}</td>}
-        <td className="num desk">{d.line_count}</td><td className="num at-end">{fmtMoney(d.total)}</td>{type === 'receipt' && <td className="num desk">{fmtMoney(d.paid)}</td>}
-        <td className="at-side"><Badge tone={statusTone[d.status]}>{STATUS[d.status]}</Badge></td>
-      </tr>)}</tbody></table>
-      {!data && !error && <Empty><span data-wait>Đang tải…</span></Empty>}{data && !data.length && <Empty>Chưa có phiếu nào. <Link to={t.path + '/moi'}>Tạo phiếu đầu tiên</Link></Empty>}
-    </div>
+    <PageHead title={t.short}><Link className="button primary" to={t.path + '/moi'}>Tạo {t.label.toLowerCase()}</Link></PageHead>
+    <List name="l-doc" rows={data} error={error} onOpen={(d) => setOpen(d.id)}
+      search={{ q, onQ: setQ, placeholder: 'Tìm số phiếu, ghi chú' + (hasMoney(type) ? ', nhà cung cấp' : ''), values: f, onChange: setF, fields }}
+      group={byDay((list) => { const live = list.filter((d) => d.status === 'completed'); return live.length ? fmtMoney(sum(live)) : ''; })}
+      columns={[
+        { key: 'who', title: type === 'transfer' ? 'Từ kho, đến kho' : type === 'issue' ? 'Lý do' : type === 'count' ? config.labels.warehouse : config.labels.supplier, at: 'main', cell: (d) => <Lead title={partyText(d, reasons)} sub={under(d.number, d.note)} /> },
+        type !== 'transfer' && type !== 'count' && { key: 'wh', title: config.labels.warehouse, cell: (d) => <span className="quiet">{d.warehouse_name}</span> },
+        { key: 'lines', title: 'Mặt hàng', at: 'sub', cell: (d) => <span className="quiet">{d.line_count} mặt hàng</span> },
+        { key: 'state', title: 'Trạng thái', at: 'side', cell: (d) => <State tone={d.status === 'cancelled' ? 'gray' : statusTone[d.status]}>{STATUS[d.status]}</State> },
+        type === 'receipt' && { key: 'paid', title: 'Đã trả', num: true, cell: (d) => <Money value={d.paid} quiet /> },
+        { key: 'total', title: type === 'count' ? 'Giá trị lệch' : 'Giá trị', num: true, at: 'end', cell: (d) => <Money value={d.total} tone={d.status === 'cancelled' ? 'struck' : ''} /> },
+      ]}
+      foot={data && [`${data.length.toLocaleString('vi-VN')} phiếu`, type === 'receipt' && owed > 0 && ['Chưa trả khi nhập', fmtMoney(owed)], ['Đã hoàn thành', fmtMoney(sum(done))]]}
+      none={{ icon: 'doc', title: `Chưa có ${t.label.toLowerCase()} nào`, note: 'Tồn kho cập nhật ngay khi phiếu được hoàn thành.', action: <Link className="button primary" to={t.path + '/moi'}>Tạo {t.label.toLowerCase()}</Link> }} />
     {open && <DocumentDetail id={open} config={config} toast={toast} onChanged={reload}
       onClose={() => { setOpen(null); if (openId) replaceUrl(t.path); }} />}
   </>;
@@ -134,7 +141,7 @@ export function DocumentForm({ type, id, config, toast }) {
   useEffect(() => {
     if (id && existing) {
       setDoc({ ...existing, occurred_at: toLocalInput(existing.occurred_at),
-        lines: existing.lines.map((l) => ({ item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, stock: l.stock, qty: l.qty, unit_cost: l.unit_cost, actual_qty: l.actual_qty, cost: l.current_cost })) });
+        lines: existing.lines.map((l) => ({ item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, image: l.image, stock: l.stock, qty: l.qty, unit_cost: l.unit_cost, actual_qty: l.actual_qty, cost: l.current_cost })) });
     } else if (!id && warehouses && !doc) {
       const fromQuery = new URLSearchParams(window.location.search);
       setDoc({ type, warehouse_id: active[0]?.id ?? '', to_warehouse_id: active[1]?.id ?? '', supplier_id: fromQuery.get('supplier') ?? '',
@@ -171,17 +178,16 @@ export function DocumentForm({ type, id, config, toast }) {
     <div className="doc-form">
       <section className="card lines-card">
         <ItemPicker warehouseId={doc.warehouse_id} exclude={doc.lines.map((l) => l.item_id)} onPick={(item) => setDoc((d) => ({ ...d, lines: [...d.lines, {
-          item_id: item.id, code: item.code, name: item.name, unit: item.unit, stock: item.qty, cost: item.cost,
+          item_id: item.id, code: item.code, name: item.name, unit: item.unit, image: item.image, stock: item.qty, cost: item.cost,
           qty: type === 'count' ? 0 : 1, unit_cost: item.cost, actual_qty: type === 'count' ? item.qty : null }] }))} />
         {doc.lines.length ? <div className="table-wrap"><table className="table lines fold">
-          <thead><tr><th>#</th><th>Hàng</th><th className="num">Tồn kho</th>
+          <thead><tr><th>Hàng</th><th className="num">Tồn kho</th>
             {type === 'count' ? <><th className="num">Thực tế</th><th className="num">Lệch</th></> : <th className="num">Số lượng</th>}
             {hasMoney(type) && <th className="num">Đơn giá</th>}<th className="num">Thành tiền</th><th /></tr></thead>
           <tbody>{doc.lines.map((l, i) => {
             const short = ['issue', 'transfer', 'supplier_return'].includes(type) && Number(l.qty) > l.stock;
             return <tr key={l.item_id}>
-              <td className="muted desk">{i + 1}</td>
-              <td className="at-main"><b>{l.code}</b> {l.name} <span className="muted">({l.unit})</span></td>
+              <td className="line-name at-main"><div className="cell-item"><Photo item={l} config={config} /><div><b>{l.name}</b><small>{l.code} · {l.unit}</small></div></div></td>
               <td className="num muted at-low"><span className="phone">Tồn </span>{fmtQty(l.stock)}</td>
               {type === 'count' ? <><td className="num at-qty"><input className="num-input" type="number" min="0" step={qtyStep()} value={l.actual_qty ?? ''} aria-label={'Thực tế ' + l.code}
                 onChange={(e) => setLine(i, 'actual_qty', e.target.value)} /></td>

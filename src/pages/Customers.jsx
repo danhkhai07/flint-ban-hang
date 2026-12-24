@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtDate, fmtDay, normalize, useLocation, navigate, ORDER_STAGES, QUOTE_STAGES, TONES } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, Link, Meter, Tabs, dateRange } from '../ui.jsx';
-import { List, Person, State, Money, ago } from '../list.jsx';
+import { PageHead, Modal, Field, Empty, MoneyInput, Link, Meter, Tabs, dateRange } from '../ui.jsx';
+import { List, Person, State, Money, Entry, Info, ago } from '../list.jsx';
 import { ReceiptForm } from './Receipts.jsx';
 import Import from './Import.jsx';
 
@@ -41,6 +41,7 @@ export function CustomerForm({ customer, config, onClose, onSaved }) {
   </Modal>;
 }
 
+const MOVE_ICONS = { delivery: 'truck', collect: 'money', refund: 'money', return: 'undo' };
 const MOVES = { delivery: 'Giao hàng', collect: 'Thu tiền', refund: 'Hoàn tiền', return: 'Trả hàng' };
 export function CustomerDetail({ id, config, onClose, onEdit, onChanged, toast }) {
   const { data: c, error, reload } = useApi('/api/customers/' + id);
@@ -55,23 +56,18 @@ export function CustomerDetail({ id, config, onClose, onEdit, onChanged, toast }
     {error && <p className="form-error">{error}</p>}
     {c && <>
       <div className="sheet-hero"><div><span className="muted">{c.receivable < 0 ? 'Khách trả trước' : 'Đang nợ'}</span><strong>{fmtMoney(Math.abs(c.receivable))}<small> {config.currency.symbol}</small></strong>
-        {c.overdue > 0 && <span className="text-danger">Quá hạn {fmtMoney(c.overdue)}, lâu nhất {c.late_days} ngày</span>}</div>{c.group && <Badge>{c.group}</Badge>}</div>
+        {c.overdue > 0 && <span className="text-danger">Quá hạn {fmtMoney(c.overdue)}, lâu nhất {c.late_days} ngày</span>}</div>{c.group && <State>{c.group}</State>}</div>
       {c.credit_limit > 0 && <div className="limit"><Meter value={Math.max(0, Math.min(100, Math.round(c.receivable / c.credit_limit * 100)))} tone={c.receivable > c.credit_limit ? 'late' : ''} /><small>Hạn mức nợ {fmtMoney(c.credit_limit)}</small></div>}
-      <dl className="info">{[['Đã mua', `${fmtMoney(c.billed)} · ${c.order_count} đơn`], ['Liên hệ', c.contact], ['Điện thoại', c.phone && <a href={'tel:' + c.phone.replace(/\s/g, '')}>{c.phone}</a>], ['Địa chỉ', c.address], ['Mã số thuế', c.tax_code], ['Thanh toán', c.term_days ? `Được nợ ${c.term_days} ngày` : 'Trả ngay khi giao'], ['Ghi chú', c.note]]
-        .filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <Info rows={[['Đã mua', `${fmtMoney(c.billed)} · ${c.order_count} đơn`], ['Liên hệ', c.contact], ['Điện thoại', c.phone && <a href={'tel:' + c.phone.replace(/\s/g, '')}>{c.phone}</a>], ['Địa chỉ', c.address], ['Mã số thuế', c.tax_code], ['Thanh toán', c.term_days ? `Được nợ ${c.term_days} ngày` : 'Trả ngay khi giao'], ['Ghi chú', c.note]]} />
       <Tabs label="Lịch sử" value={tab} onChange={setTab} tabs={tabs} />
-      <div className="table-wrap"><table className="table compact">
-        {tab === 'statement' && <><thead><tr><th>Chứng từ</th><th className="num">Phát sinh</th><th className="num">Dư nợ</th></tr></thead>
-          <tbody>{c.statement.map((m) => <tr key={m.number}><td><b>{MOVES[m.kind]}</b> {m.number}<small>{fmtDate(m.at)}{m.order_number && ' · ' + m.order_number}{m.note && ' · ' + m.note}</small></td>
-            <td className={'num ' + (m.amount > 0 ? '' : 'text-green')}>{m.amount > 0 ? '+' : ''}{fmtMoney(m.amount)}</td><td className="num">{fmtMoney(m.balance)}</td></tr>)}
-            {c.opening_receivable > 0 && <tr><td>Nợ đầu kỳ</td><td /><td className="num">{fmtMoney(c.opening_receivable)}</td></tr>}</tbody></>}
-        {tab === 'orders' && <><thead><tr><th>Đơn</th><th>Trạng thái</th><th className="num">Tổng</th></tr></thead>
-          <tbody>{c.orders.map((o) => <tr key={o.id}><td><Link to={'/don-hang?open=' + o.id}>{o.number}</Link><small>{fmtDate(o.occurred_at)}</small></td><td><Badge tone={TONES[o.stage]}>{ORDER_STAGES[o.stage]}</Badge></td>
-            <td className="num">{fmtMoney(o.total)}{o.outstanding > 0 && <small className={o.late_days ? 'text-danger' : ''}>còn {fmtMoney(o.outstanding)}, {o.late_days ? `trễ ${o.late_days} ngày` : 'hạn ' + fmtDay(o.due)}</small>}</td></tr>)}</tbody></>}
-        {tab === 'quotes' && <><thead><tr><th>Số báo giá</th><th>Ngày</th><th className="num">Tổng</th><th>Trạng thái</th></tr></thead>
-          <tbody>{c.quotes.map((o) => <tr key={o.id}><td><Link to={'/bao-gia?open=' + o.id}>{o.number}</Link></td><td>{fmtDate(o.occurred_at)}</td><td className="num">{fmtMoney(o.total)}</td>
-            <td><Badge tone={TONES[o.stage]}>{QUOTE_STAGES[o.stage]}</Badge></td></tr>)}</tbody></>}
-      </table></div>
+      <ul className="history">
+        {tab === 'statement' && <>{c.statement.map((m) => <Entry key={m.number} icon={MOVE_ICONS[m.kind]} title={<><b>{MOVES[m.kind]}</b> {m.number}</>} sub={[fmtDate(m.at), m.order_number, m.note].filter(Boolean).join(' · ')}
+          value={(m.amount > 0 ? '+' : '') + fmtMoney(m.amount)} tone={m.amount > 0 ? '' : 'text-green'} note={m.balance < 0 ? 'dư ' + fmtMoney(-m.balance) : 'nợ ' + fmtMoney(m.balance)} />)}
+          {c.opening_receivable > 0 && <Entry icon="doc" title={<b>Nợ đầu kỳ</b>} value={fmtMoney(c.opening_receivable)} />}</>}
+        {tab === 'orders' && c.orders.map((o) => <Entry key={o.id} icon="order" title={<><Link to={'/don-hang?open=' + o.id}>{o.number}</Link> <State tone={TONES[o.stage]}>{ORDER_STAGES[o.stage]}</State></>} sub={fmtDate(o.occurred_at)}
+          value={fmtMoney(o.total)} note={o.outstanding > 0 && `còn ${fmtMoney(o.outstanding)}, ${o.late_days ? `trễ ${o.late_days} ngày` : 'hạn ' + fmtDay(o.due)}`} noteTone={o.late_days ? 'text-danger' : ''} />)}
+        {tab === 'quotes' && c.quotes.map((o) => <Entry key={o.id} icon="quote" title={<><Link to={'/bao-gia?open=' + o.id}>{o.number}</Link> <State tone={TONES[o.stage]}>{QUOTE_STAGES[o.stage]}</State></>} sub={fmtDate(o.occurred_at)} value={fmtMoney(o.total)} />)}
+      </ul>
       {((tab === 'statement' && !c.statement.length && !c.opening_receivable) || (tab === 'orders' && !c.orders.length) || (tab === 'quotes' && !c.quotes.length)) && <Empty>Chưa có phát sinh.</Empty>}
     </>}
   </Modal>

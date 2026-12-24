@@ -1,7 +1,7 @@
 // Every list page is one panel: tabs and search on top, rows, then the sums.
 // A column says what it is (title, cell, num, foot) and where it goes on a phone: at = main | end | sub | side | more; without `at` it stays on the desktop.
 import React from 'react';
-import { fmtDate, fmtDateTime, fmtMoney, topMenu } from './lib.js';
+import { fmtDate, fmtMoney, topMenu } from './lib.js';
 import { FilterBar, FilterFields, isSet, More, noFilters, Photo, Tabs } from './ui.jsx';
 import { Icon } from './icons.jsx';
 
@@ -28,7 +28,8 @@ export function List({ name, columns, rows, error, onOpen, group, tabs, search, 
   return topMenu() && (tabs || search?.fields.length) ? <div className="list-page"><FilterSide tabs={tabs} search={search} onClear={filtered ? clear : null} />{panel}</div> : panel;
 }
 // With the menu on top: number and time get their own columns, and the filters stand open beside the list.
-const PAPER = [{ key: 'no', title: 'Mã', className: 'paper', cell: (r) => <b>{r.number}</b> }, { key: 'when', title: 'Thời gian', className: 'paper', cell: (r) => fmtDateTime(r.occurred_at ?? r.at ?? r.opened_at) }];
+const PAPER = [{ key: 'no', title: 'Mã', className: 'paper', cell: (r) => <b>{r.number}</b> }, { key: 'when', title: 'Thời gian', className: 'paper', cell: (r) => shortTime(r.occurred_at ?? r.at ?? r.opened_at) }];
+const shortTime = (iso) => { const date = fmtDate(iso); return `${date.endsWith('/' + new Date().getFullYear()) ? date.slice(0, 5) : date} ${clock(iso)}`; };
 function FilterSide({ tabs, search, onClear }) {
   return <aside className="filter-side" aria-label="Bộ lọc">
     {tabs && <div className="filter-field"><span className="filter-label">{tabs.label}</span><div className="filter-list">{tabs.tabs.map(([k, l, n]) => <button key={k} type="button" aria-pressed={tabs.value === k} onClick={() => tabs.onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}</div></div>}
@@ -60,6 +61,11 @@ export function Goods({ goods = [], count = 0 }) {
   if (!goods.length) return null; const pictures = goods.filter((g) => g.image).slice(0, 3);
   return <div className="goods">{pictures.length > 0 && <span className="goods-pics">{pictures.map((g, i) => <Photo key={i} item={g} />)}</span>}<span>{goods[0].name}{count > 1 && <small>và {count - 1} món khác</small>}</span></div>;
 }
+// The goods of an open document: picture, name, how many, amount.
+export const Line = ({ item, config, sub, note, children }) => <li><Photo item={item} config={config} /><div><b>{item.name}</b><small>{sub}</small>{note && <small><i>{note}</i></small>}</div><span className="num">{children}</span></li>;
+export const Info = ({ rows }) => <dl className="info">{rows.filter(([, v]) => v || v === 0).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+// One line of a history: what happened, when, how much.
+export const Entry = ({ icon, title, sub, value, note, tone = '', noteTone = '' }) => <li><Icon name={icon} /><div>{title}<small>{sub}</small></div><span className="num"><b className={tone}>{value}</b>{note && <small className={noteTone}>{note}</small>}</span></li>;
 // What is finished is quiet, only what still needs someone carries colour.
 export const State = ({ tone = 'gray', children }) => <span className={'state ' + tone}>{tone === 'green' && <Icon name="check" size={15} />}{children}</span>;
 export const Money = ({ value, sub, tone = '', quiet }) => <><span className={(quiet ? 'quiet ' : 'strong ') + tone}>{typeof value === 'number' ? fmtMoney(value) : value}</span>{sub && <small className={tone}>{sub}</small>}</>;

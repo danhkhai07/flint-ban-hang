@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, useApi, fmtMoney, fmtQty, fmtDateTime, useLocation, navigate } from '../lib.js';
-import { PageHead, Modal, Badge, Link, Menu, dateRange } from '../ui.jsx';
-import { List, Lead, Goods, State, Money, byDay, under } from '../list.jsx';
+import { PageHead, Modal, Link, Menu, dateRange } from '../ui.jsx';
+import { List, Lead, Goods, State, Money, Line, byDay, under } from '../list.jsx';
 import { ReturnSlip, usePrint } from '../print.jsx';
 import { ReceiptForm } from './Receipts.jsx';
 
@@ -18,9 +18,9 @@ function ReturnDetail({ id, config, onClose, onChanged, toast }) {
   return <><Modal sheet title={`Phiếu trả ${r.number}`} sub={<p className="muted small">{fmtDateTime(r.occurred_at)}</p>} onClose={onClose}
     footer={<><Menu items={[{ label: 'In phiếu trả hàng', onClick: () => print(<ReturnSlip doc={r} config={config} />) }, !r.cancelled && { label: 'Hủy phiếu trả', danger: true, onClick: cancel }]} />
       {r.pending > 0 && <button className="button primary" onClick={() => setRefunding(true)}>Hoàn tiền {fmtMoney(r.pending)}</button>}</>}>
-    <div className="sheet-hero"><div><Link to={'/khach-hang?open=' + r.customer_id}>{r.customer_name}</Link><strong>{fmtMoney(r.total)}<small> {config.currency.symbol}</small></strong></div><Badge tone={tone}>{text}</Badge></div>
+    <div className="sheet-hero"><div><Link to={'/khach-hang?open=' + r.customer_id}>{r.customer_name}</Link><strong>{fmtMoney(r.total)}<small> {config.currency.symbol}</small></strong></div><State tone={tone}>{text}</State></div>
     {err && <p className="form-error" role="alert">{err}</p>}
-    <ul className="line-list">{r.lines.map((l) => <li key={l.id}><div><b>{l.name}</b><small>{l.code} · {fmtQty(l.qty)} {l.unit}</small></div><span className="num">{fmtMoney(l.amount)}</span></li>)}</ul>
+    <ul className="line-list">{r.lines.map((l) => <Line key={l.id} item={l} config={config} sub={`${l.code} · ${fmtQty(l.qty)} ${l.unit}`}>{fmtMoney(l.amount)}</Line>)}</ul>
     <dl className="totals">{r.deduction > 0 && <>{money('Giá trị hàng trả', fmtMoney(r.goods))}{money(`Khấu trừ: ${r.deduction_note}`, '−' + fmtMoney(r.deduction))}</>}{money('Trả lại khách', fmtMoney(r.total), true)}
       {r.debt_offset > 0 && money('Trừ vào nợ của đơn', fmtMoney(r.debt_offset))}{r.refunded > 0 && money('Đã hoàn tiền', fmtMoney(r.refunded))}{!r.cancelled && r.total - r.debt_offset - r.refunded - r.pending > 0 && money('Đã trừ vào nợ khác của khách', fmtMoney(r.total - r.debt_offset - r.refunded - r.pending))}{r.pending > 0 && money('Còn phải hoàn', fmtMoney(r.pending))}</dl>
     <h3>Thông tin</h3><dl className="info">{[['Từ đơn', <Link to={'/don-hang?open=' + r.order_id}>{r.order_number}</Link>], ['Lý do', r.reason], ['Nhập lại', r.warehouse_name], ['Nhân viên', r.salesperson], ['Ghi chú', r.note],

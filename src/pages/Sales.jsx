@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api, can, useApi, fmtMoney, fmtQty, fmtDateTime, fmtDay, navigate, useLocation, toLocalInput, qtyStep, downloadCsv, ORDER_STAGES, QUOTE_STAGES, PAYMENT, TONES, SHIP, PICKING, bookFor, linePrice } from '../lib.js';
-import { PageHead, Modal, Field, Badge, Empty, MoneyInput, ItemPicker, Link, Combo, Menu, Photo, dateRange, ymd } from '../ui.jsx';
+import { PageHead, Modal, Field, Empty, MoneyInput, ItemPicker, Link, Combo, Menu, Photo, dateRange, ymd } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
-import { List, Lead, Goods, State, Money, byDay, under } from '../list.jsx';
+import { List, Lead, Goods, State, Money, Line, Info, byDay, under } from '../list.jsx';
 import { PrintDoc, PickSlip, Till, usePrint } from '../print.jsx';
 import { ShipmentForm } from './Shipments.jsx';
 import { ReceiptForm } from './Receipts.jsx';
@@ -101,15 +101,15 @@ export function SalesDetail({ kind, id, config, onClose, onChanged, toast }) {
     {convertible && <button className="button primary" disabled={busy} onClick={() => act('convert')}>Chuyển thành đơn</button>}
   </>}>
     <div className="no-print">
-      <div className="sheet-hero"><div><Link to={'/khach-hang?open=' + d.customer_id}>{d.customer.name}</Link><strong>{fmtMoney(d.total)}<small> {config.currency.symbol}</small></strong></div>{!open && <Badge tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</Badge>}</div>
+      <div className="sheet-hero"><div><Link to={'/khach-hang?open=' + d.customer_id}>{d.customer.name}</Link><strong>{fmtMoney(d.total)}<small> {config.currency.symbol}</small></strong></div>{!open && <State tone={TONES[d.stage]}>{STAGES[kind][d.stage]}</State>}</div>
       {open && <ol className="progress">
         <li className="done"><b>Đã xác nhận</b>{d.expected_at ? 'Hẹn giao ' + fmtDay(d.expected_at) : 'Chưa hẹn ngày'}</li>
         <li className={d.stage === 'delivered' ? 'done' : d.stage === 'partial' ? 'now' : ''}><b>{ORDER_STAGES[d.stage]}</b>{d.deliveries.length ? `${d.deliveries.length} đợt giao` : PICKING[d.picking] ?? d.warehouse_name}</li>
         <li className={d.payment === 'paid' ? 'done' : d.paid ? 'now' : ''}><b>{PAYMENT[d.payment]}</b>{d.payment === 'paid' ? fmtMoney(d.paid) : d.late_days > 0 ? <span className="text-danger">Trễ {d.late_days} ngày</span> : 'Còn ' + fmtMoney(d.remaining)}</li>
       </ol>}
       {err && <p className="form-error" role="alert">{err}</p>}
-      <ul className="line-list">{d.lines.map((l) => <li key={l.id}><div><b>{l.name}</b><small>{fmtQty(l.qty)} {l.unit} × {fmtMoney(l.unit_price)}{l.discount_pct ? ` −${fmtQty(l.discount_pct)}%` : ''}
-        {open && l.delivered > 0 && l.left > 0 && <> · đã giao {fmtQty(l.delivered)}</>}{l.returned > 0 && <> · đã trả {fmtQty(l.returned)}</>}{open && l.left > l.stock && <span className="text-danger"> · thiếu {fmtQty(l.left - Math.max(0, l.stock))}</span>}</small>{l.note && <small><i>{l.note}</i></small>}</div><span className="num">{fmtMoney(l.amount)}</span></li>)}</ul>
+      <ul className="line-list">{d.lines.map((l) => <Line key={l.id} item={l} config={config} note={l.note} sub={<>{fmtQty(l.qty)} {l.unit} × {fmtMoney(l.unit_price)}{l.discount_pct ? ` −${fmtQty(l.discount_pct)}%` : ''}
+        {open && l.delivered > 0 && l.left > 0 && <> · đã giao {fmtQty(l.delivered)}</>}{l.returned > 0 && <> · đã trả {fmtQty(l.returned)}</>}{open && l.left > l.stock && <span className="text-danger"> · thiếu {fmtQty(l.left - Math.max(0, l.stock))}</span>}</>}>{fmtMoney(l.amount)}</Line>)}</ul>
       <dl className="totals">
         {d.total !== d.subtotal && <div><dt>Tiền hàng</dt><dd>{fmtMoney(d.subtotal)}</dd></div>}
         {d.discount > 0 && <div><dt>Giảm giá</dt><dd>−{fmtMoney(d.discount)}</dd></div>}
@@ -122,7 +122,7 @@ export function SalesDetail({ kind, id, config, onClose, onChanged, toast }) {
       </dl>
       {(history.length > 0 || general > 0) && <><h3>Lịch sử</h3><ul className="history">{history.map((h) => <li key={h.key}><Icon name={h.icon} /><div><Link to={h.to}>{h.title}</Link><small>{fmtDateTime(h.at)}{h.sub && ' · ' + h.sub}</small></div><span className={'num' + (h.good ? ' text-green' : '')}>{h.value}</span></li>)}
         {general > 0 && <li><Icon name="money" /><div>Trừ từ tiền khách trả chung</div><span className="num text-green">+{fmtMoney(general)}</span></li>}</ul></>}
-      {facts.length > 0 && <><h3>Thông tin</h3><dl className="info">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></>}
+      {facts.length > 0 && <><h3>Thông tin</h3><Info rows={facts} /></>}
     </div>
     <PrintDoc doc={d} kind={kind} config={config} />
   </Modal>{slip}
@@ -176,6 +176,13 @@ export function SalesList({ kind, config, toast }) {
       none={{ icon: 'order', title: `Chưa có ${label.toLowerCase()} nào`, note: isOrder ? 'Đơn bán tại quầy và đơn tạo ở đây đều nằm trong trang này.' : 'Lập báo giá, gửi khách, rồi chuyển thành đơn khi khách đồng ý.', action: can('sell') && <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link> }} />
     {open && <SalesDetail key={open} kind={kind} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate(BASE[kind]); }} />}
   </>;
+}
+
+// The note of a line stays out of the way until someone needs it.
+function LineNote({ value, label, onChange }) {
+  const [open, setOpen] = useState(false);
+  return value || open ? <input className="line-note" value={value ?? ''} placeholder="Ghi chú cho dòng này" aria-label={label} maxLength={300} autoFocus={open} onChange={(e) => { setOpen(true); onChange(e.target.value); }} onBlur={() => setOpen(false)} />
+    : <button type="button" className="add-note" aria-label={label} onClick={() => setOpen(true)}><Icon name="note" size={14} />Ghi chú</button>;
 }
 
 export function SalesForm({ kind, id, config, toast }) {
@@ -239,14 +246,14 @@ export function SalesForm({ kind, id, config, toast }) {
         <section className="card lines-card">
           <ItemPicker sale warehouseId={doc.warehouse_id} exclude={doc.lines.map((l) => l.item_id)} onPick={(item) => setDoc((d) => ({ ...d, lines: [...d.lines, {
             item_id: item.id, code: item.code, name: item.name, unit: item.unit, qty: 1, note: '', ...linePrice(item, book, customer, config), image: item.image, category: item.category }] }))} />
-          {doc.lines.length ? <div className="table-wrap"><table className="table lines">
+          {doc.lines.length ? <div className="table-wrap"><table className="table lines fold sale-lines">
             <thead><tr><th>Hàng</th><th className="num">Số lượng</th><th className="num">Đơn giá</th><th className="num">CK %</th><th className="num">Thành tiền</th><th /></tr></thead>
-            <tbody>{doc.lines.map((l, i) => { const over = stock && Number(l.qty) > available(l); return <tr key={l.item_id}><td className="line-name"><div className="cell-item"><Photo item={l} config={config} /><div><b>{l.name}</b>
-              <small className={over ? 'text-danger' : ''} title={stock ? `Tồn ${fmtQty(onHand(l))}, đã giữ cho đơn khác ${fmtQty(onHand(l) - available(l))}` : ''}>{l.code} · {over ? 'chỉ còn' : 'còn'} {fmtQty(available(l))} {l.unit}</small><input className="line-note" value={l.note ?? ''} placeholder="Ghi chú dòng" aria-label={'Ghi chú ' + l.code} maxLength={300} onChange={(e) => setLine(i, 'note', e.target.value)} /></div></div></td>
-              <td className="num"><input className={'num-input' + (over ? ' invalid' : '')} type="number" min="0" step={qtyStep()} value={l.qty} aria-label={'Số lượng ' + l.code} onChange={(e) => setLine(i, 'qty', e.target.value)} /></td>
-              <td className="num"><MoneyInput className="num-input wide" value={l.unit_price} aria-label={'Đơn giá ' + l.code} onChange={(v) => setLine(i, 'unit_price', v)} /></td>
-              <td className="num"><input className="num-input pct" type="number" min="0" max="100" step="0.5" value={l.discount_pct} aria-label={'Chiết khấu ' + l.code} onChange={(e) => setLine(i, 'discount_pct', e.target.value)} /></td>
-              <td className="num"><b>{fmtMoney(amount(l))}</b></td><td><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}><Icon name="close" size={16} /></button></td></tr>; })}</tbody></table></div>
+            <tbody>{doc.lines.map((l, i) => { const over = stock && Number(l.qty) > available(l); return <tr key={l.item_id}><td className="line-name at-main"><div className="cell-item"><Photo item={l} config={config} /><div><b>{l.name}</b>
+              <small className={over ? 'text-danger' : ''} title={stock ? `Tồn ${fmtQty(onHand(l))}, đã giữ cho đơn khác ${fmtQty(onHand(l) - available(l))}` : ''}>{l.code} · {over ? 'chỉ còn' : 'còn'} {fmtQty(available(l))} {l.unit}</small><LineNote value={l.note} label={'Ghi chú ' + l.code} onChange={(v) => setLine(i, 'note', v)} /></div></div></td>
+              <td className="num at-qty" data-label="Số lượng"><input className={'num-input' + (over ? ' invalid' : '')} type="number" min="0" step={qtyStep()} value={l.qty} aria-label={'Số lượng ' + l.code} onChange={(e) => setLine(i, 'qty', e.target.value)} /></td>
+              <td className="num at-price" data-label="Đơn giá"><MoneyInput className="num-input wide" value={l.unit_price} aria-label={'Đơn giá ' + l.code} onChange={(v) => setLine(i, 'unit_price', v)} /></td>
+              <td className="num at-pct" data-label="CK %"><input className="num-input pct" type="number" min="0" max="100" step="0.5" value={l.discount_pct} aria-label={'Chiết khấu ' + l.code} onChange={(e) => setLine(i, 'discount_pct', e.target.value)} /></td>
+              <td className="num at-sum" data-label="Thành tiền"><b>{fmtMoney(amount(l))}</b></td><td className="at-end"><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}><Icon name="close" size={16} /></button></td></tr>; })}</tbody></table></div>
             : <Empty>Tìm và chọn {config.labels.itemShort} ở ô phía trên.</Empty>}
           {short && <p className="notice">Kho đang chọn không đủ hàng. Bạn vẫn xác nhận đơn được, rồi xuất từng phần khi có hàng.</p>}
         </section>

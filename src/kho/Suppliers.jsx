@@ -40,42 +40,26 @@ function SupplierDetail({ id, config, onClose, onEdit, onChanged, toast }) {
     try { await api(`/api/suppliers/${id}/payments`, 'POST', pay); setPay({ ...pay, amount: 0, note: '' }); reload(); onChanged(); toast('Đã ghi nhận thanh toán.'); }
     catch (x) { setErr(x.message); }
   }
-  return <Modal wide title={s ? `${s.code} · ${s.name}` : 'Đang tải…'} onClose={onClose}
+  return <Modal sheet title={s ? `${s.code} · ${s.name}` : 'Đang tải…'} onClose={onClose}
     footer={s && <><button className="button" onClick={() => onEdit(s)}>Sửa thông tin</button>
       <button className="button" onClick={() => navigate('/tra-hang-nhap/moi?supplier=' + s.id)}>Trả hàng</button>
       <button className="button primary" onClick={() => navigate('/nhap-hang/moi?supplier=' + s.id)}>Nhập hàng</button></>}>
     {error && <p className="form-error">{error}</p>}
     {s && <>
-      <div className="stats small">
-        <div className="stat"><span>Nợ cần trả</span><strong className={s.payable > 0 ? 'text-danger' : ''}>{fmtMoney(s.payable)}</strong></div>
-        <div className="stat"><span>Tổng đã nhập</span><strong>{fmtMoney(s.purchased)}</strong></div>
-        <div className="stat"><span>Giao dịch gần nhất</span><strong>{fmtDate(s.last_activity) || '—'}</strong></div>
-      </div>
-      <dl className="facts">
-        <div><dt>Liên hệ</dt><dd>{s.contact || '—'}</dd></div><div><dt>Điện thoại</dt><dd>{s.phone ? <a href={'tel:' + s.phone.replace(/\s/g, '')}>{s.phone}</a> : '—'}</dd></div>
-        <div><dt>Mã số thuế</dt><dd>{s.tax_code || '—'}</dd></div><div><dt>Địa chỉ</dt><dd>{s.address || '—'}</dd></div>
-      </dl>
-      <div className="segmented" role="tablist">
-        <button role="tab" aria-selected={tab === 'docs'} aria-pressed={tab === 'docs'} onClick={() => setTab('docs')}>Lịch sử nhập / trả</button>
-        <button role="tab" aria-selected={tab === 'pay'} aria-pressed={tab === 'pay'} onClick={() => setTab('pay')}>Thanh toán & công nợ</button>
-      </div>
-      {tab === 'docs' ? (s.documents.length ? <div className="table-wrap"><table className="table compact fold detail">
-        <thead><tr><th>Số phiếu</th><th>Loại</th><th>Thời gian</th><th className="num">Giá trị</th><th>Trạng thái</th></tr></thead>
-        <tbody>{s.documents.map((d) => <tr key={d.id}><td className="at-main"><Link to={DOC_TYPES[d.type].path + '?open=' + d.id}>{d.number}</Link></td><td className="at-sub">{DOC_TYPES[d.type].short}</td>
-          <td className="at-low">{fmtDate(d.occurred_at)}</td><td className="num at-end">{fmtMoney(d.total)}</td><td className="at-side"><Badge tone={statusTone[d.status]}>{STATUS[d.status]}</Badge></td></tr>)}</tbody>
-      </table></div> : <Empty>Chưa có giao dịch.</Empty>) : <>
-        <form className="pay-form" onSubmit={addPayment}>
+      <div className="sheet-hero"><div><span className="muted">{s.payable < 0 ? 'Đã trả trước' : 'Nợ cần trả'}</span><strong>{fmtMoney(Math.abs(s.payable))}<small> {config.currency.symbol}</small></strong></div>{!s.active && <State>Ngừng giao dịch</State>}</div>
+      <Info rows={[['Tổng đã nhập', fmtMoney(s.purchased)], ['Giao dịch gần nhất', fmtDate(s.last_activity)], ['Liên hệ', s.contact], ['Điện thoại', s.phone && <a href={'tel:' + s.phone.replace(/\s/g, '')}>{s.phone}</a>], ['Địa chỉ', s.address], ['Mã số thuế', s.tax_code]]} />
+      <Tabs label="Lịch sử" value={tab} onChange={setTab} tabs={[['docs', 'Nhập và trả hàng'], ['pay', 'Thanh toán']]} />
+      {tab === 'docs' ? (s.documents.length ? <ul className="history">{s.documents.map((d) => <Entry key={d.id} icon={d.type === 'receipt' ? 'box' : 'undo'} title={<><Link to={DOC_TYPES[d.type].path + '?open=' + d.id}>{DOC_TYPES[d.type].short} {d.number}</Link>{d.status !== 'completed' && <> <State tone={d.status === 'cancelled' ? 'gray' : statusTone[d.status]}>{STATUS[d.status]}</State></>}</>}
+        sub={fmtDate(d.occurred_at)} value={fmtMoney(d.total)} tone={d.status === 'cancelled' ? 'struck' : ''} />)}</ul> : <Empty>Chưa có giao dịch.</Empty>) : <>
+        <form className="form-grid pay-box" onSubmit={addPayment}>
           <Field label="Số tiền trả"><MoneyInput value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} /></Field>
           <Field label="Hình thức"><select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
             {config.paymentMethods.map((m) => <option key={m}>{m}</option>)}</select></Field>
-          <Field label="Ghi chú"><input value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} maxLength={300} /></Field>
-          <button className="button primary" disabled={!pay.amount}>Ghi nhận</button>
-          {s.payable > 0 && <button type="button" className="linkish" onClick={() => setPay({ ...pay, amount: s.payable })}>Trả hết {fmtMoney(s.payable)}</button>}
+          <Field label="Ghi chú" wide><input value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} maxLength={300} /></Field>
+          <div className="wide pay-acts">{s.payable > 0 && pay.amount !== s.payable && <button type="button" className="fill" onClick={() => setPay({ ...pay, amount: s.payable })}>Trả hết {fmtMoney(s.payable)}</button>}<button className="button primary" disabled={!pay.amount}>Ghi nhận</button></div>
         </form>
         {err && <p className="form-error">{err}</p>}
-        {s.payments.length ? <table className="table compact fold detail"><thead><tr><th>Thời gian</th><th>Hình thức</th><th>Nội dung</th><th className="num">Số tiền</th></tr></thead>
-          <tbody>{s.payments.map((p) => <tr key={p.id}><td className="at-low">{fmtDate(p.occurred_at)}</td><td className="at-main">{p.method}</td><td className="at-sub">{p.note}</td><td className="num at-end">{fmtMoney(p.amount)}</td></tr>)}</tbody></table>
-          : <Empty>Chưa có thanh toán.</Empty>}
+        {s.payments.length ? <ul className="history">{s.payments.map((p) => <Entry key={p.id} icon="money" title={<b>{p.method}</b>} sub={[fmtDate(p.occurred_at), p.note].filter(Boolean).join(' · ')} value={fmtMoney(p.amount)} />)}</ul> : <Empty>Chưa có thanh toán.</Empty>}
       </>}
     </>}
   </Modal>;
@@ -97,22 +81,22 @@ export default function Suppliers({ config, toast }) {
     && (!from || (s.last_activity && s.last_activity >= from)) && (!to || (s.last_activity && s.last_activity < to))
     && normalize(`${s.code} ${s.name} ${s.phone} ${s.tax_code}`).includes(normalize(q)));
   return <>
-    <PageHead title={config.labels.supplier} sub={`Tổng nợ cần trả ${fmtMoney(rows.reduce((t, s) => t + s.payable, 0))} ${config.currency.symbol}`}>
-      <button className="button primary" onClick={() => setEditing('new')}><Icon name="plus" size={16} />Thêm {config.labels.supplier.toLowerCase()}</button>
-    </PageHead>
-    <FilterBar q={q} onQ={setQ} placeholder="Tìm theo mã, tên, SĐT, MST" values={f} onChange={setF} fields={[
-      { key: 'debt', label: 'Công nợ', type: 'segmented', options: [['yes', 'Còn nợ'], ['no', 'Hết nợ']] },
-      { key: 'activity', label: 'Giao dịch gần nhất', type: 'daterange' },
-      { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang giao dịch'], ['false', 'Ngừng']] },
-      { key: 'area', label: 'Khu vực', type: 'select', options: areas.map((a) => [a, a]) },
-    ]} />
-    {error && <p className="form-error">{error}</p>}
-    <div className="table-wrap card flush"><table className="table fold">
-      <thead><tr><th>Mã</th><th>Tên</th><th>Điện thoại</th><th className="num">Tổng mua</th><th className="num">Nợ cần trả</th><th>Gần nhất</th></tr></thead>
-      <tbody>{rows.map((s) => <tr key={s.id} className="clickable" onClick={() => setViewing(s.id)}>
-        <td className="at-low"><Open>{s.code}</Open></td><td className="at-main">{s.name} {!s.active && <Badge>Ngừng</Badge>}</td><td className="desk">{s.phone}</td>
-        <td className="num desk">{fmtMoney(s.purchased)}</td><td className={'num at-end ' + (s.payable > 0 ? 'text-danger' : '')}>{fmtMoney(s.payable)}</td><td className="at-side muted">{fmtDate(s.last_activity)}</td>
-      </tr>)}</tbody></table>{!data && !error && <Empty><span data-wait>Đang tải…</span></Empty>}{data && !rows.length && <Empty>Không có nhà cung cấp phù hợp.</Empty>}</div>
+    <PageHead title={config.labels.supplier}><button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.supplier.toLowerCase()}</button></PageHead>
+    <List name="l-supplier" rows={data && rows} error={error} onOpen={(s) => setViewing(s.id)}
+      search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã, MST', values: f, onChange: setF, fields: [
+        { key: 'debt', label: 'Công nợ', type: 'segmented', options: [['yes', 'Còn nợ'], ['no', 'Hết nợ']] },
+        { key: 'activity', label: 'Giao dịch gần nhất', type: 'daterange' },
+        { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang giao dịch'], ['false', 'Ngừng']] },
+        { key: 'area', label: 'Khu vực', type: 'select', options: areas.map((a) => [a, a]) },
+      ] }}
+      columns={[
+        { key: 'who', title: config.labels.supplier, at: 'main', cell: (s) => <Person name={s.name} sub={s.phone || s.code} tag={!s.active && <State>Ngừng</State>} /> },
+        { key: 'last', title: 'Nhập gần nhất', cell: (s) => <span className="quiet">{ago(s.last_activity)}</span> },
+        { key: 'bought', title: 'Tổng mua', num: true, cell: (s) => <Money value={s.purchased} quiet /> },
+        { key: 'debt', title: 'Nợ cần trả', num: true, at: 'end', cell: (s) => s.payable > 0 ? <Money value={s.payable} /> : s.payable < 0 ? <Money value={-s.payable} tone="text-green" sub="trả trước" /> : <span className="muted">Không nợ</span> },
+      ]}
+      foot={data && [`${rows.length.toLocaleString('vi-VN')} ${config.labels.supplier.toLowerCase()}`, ['Nợ cần trả', fmtMoney(rows.reduce((t, s) => t + s.payable, 0))]]}
+      none={{ icon: 'truck', title: `Chưa có ${config.labels.supplier.toLowerCase()} nào`, note: 'Thêm nơi cửa hàng nhập hàng để theo dõi công nợ phải trả.', action: <button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.supplier.toLowerCase()}</button> }} />
     {viewing && <SupplierDetail id={viewing} config={config} toast={toast} onChanged={reload}
       onClose={() => { setViewing(null); if (openId) replaceUrl('/nha-cung-cap'); }}
       onEdit={(s) => { setViewing(null); setEditing(s); }} />}

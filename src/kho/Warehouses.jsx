@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api, useApi, fmtMoney } from '../lib.js';
-import { PageHead, Modal, Field, Badge } from '../ui.jsx';
+import { PageHead, Modal, Field } from '../ui.jsx';
+import { List, Lead, State, Money } from '../list.jsx';
 
 function WarehouseForm({ wh, config, onClose, onSaved }) {
   const [form, setForm] = useState(wh ?? { code: '', name: '', address: '', active: true });
@@ -23,18 +24,17 @@ function WarehouseForm({ wh, config, onClose, onSaved }) {
 }
 
 export default function Warehouses({ config, toast }) {
-  const { data, reload } = useApi('/api/warehouses');
+  const { data, error, reload } = useApi('/api/warehouses');
   const [editing, setEditing] = useState(null);
   return <>
-    <PageHead title={'Danh sách ' + config.labels.warehouse.toLowerCase()} sub="Mỗi kho có tồn riêng; chuyển hàng giữa các kho bằng phiếu chuyển kho.">
-      <button className="button primary" onClick={() => setEditing('new')}>+ Thêm {config.labels.warehouse.toLowerCase()}</button>
-    </PageHead>
-    <div className="cards">{data?.map((w) => <article key={w.id} className="card wh-card">
-      <div className="row"><h2>{w.name}</h2>{w.active ? <Badge tone="green">Đang dùng</Badge> : <Badge>Ngừng</Badge>}</div>
-      <p className="muted">{w.code}{w.address ? ' · ' + w.address : ''}</p>
-      <dl className="facts"><div><dt>Mã có tồn</dt><dd>{w.sku_count}</dd></div><div><dt>Giá trị tồn</dt><dd>{fmtMoney(w.stock_value)} {config.currency.symbol}</dd></div></dl>
-      <button className="button compact" onClick={() => setEditing(w)}>Sửa</button>
-    </article>)}</div>
+    <PageHead title={'Danh sách ' + config.labels.warehouse.toLowerCase()}><button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.warehouse.toLowerCase()}</button></PageHead>
+    <List name="l-wh" rows={data} error={error} onOpen={setEditing}
+      columns={[
+        { key: 'name', title: config.labels.warehouse, at: 'main', cell: (w) => <Lead title={w.name} sub={[w.code, w.address].filter(Boolean).join(' · ')} tag={!w.active && <State>Ngừng dùng</State>} /> },
+        { key: 'skus', title: 'Mặt hàng đang có', num: true, cell: (w) => <span className="quiet">{w.sku_count}</span> },
+        { key: 'value', title: 'Giá trị tồn', num: true, at: 'end', cell: (w) => <Money value={w.stock_value} /> },
+      ]}
+      foot={data && [`${data.length} ${config.labels.warehouse.toLowerCase()}`, ['Giá trị tồn', fmtMoney(data.reduce((s, w) => s + w.stock_value, 0))]]} />
     {editing && <WarehouseForm wh={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)}
       onSaved={() => { setEditing(null); reload(); toast('Đã lưu kho.'); }} />}
   </>;

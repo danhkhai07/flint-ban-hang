@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fmtMoney, fmtQty, normalize } from '../lib.js';
-import { Photo } from '../ui.jsx';
+import { Drop, Photo } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
+import { Thumb } from '../motion.jsx';
 
 const match = (items, q) => { const words = normalize(q.trim()).split(/\s+/).filter(Boolean); return items.filter((i) => { const text = normalize(`${i.code} ${i.name} ${i.barcode} ${i.category ?? ''}`); return words.every((w) => text.includes(w)); }); };
 
@@ -11,9 +12,9 @@ export function GoodsSearch({ inputRef, items, picked, canPick, priceOf, onAdd, 
   const list = items ? match(items, q).slice(0, 40) : [];
   useEffect(() => { if (!open) return undefined; const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); }; document.addEventListener('mousedown', close); return () => document.removeEventListener('mousedown', close); }, [open]);
   useEffect(() => { if (open) box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
-  function pick(item) {
+  function pick(item, el) {
     if (!canPick(item)) { toast(`${item.name} đã hết hàng ở kho này.`, 'error'); return; }
-    onAdd(item); if (!multi) { setQ(''); setOpen(false); setActive(0); } inputRef.current?.focus();
+    onAdd(item, el ?? box.current?.querySelector('[aria-selected="true"]')); if (!multi) { setQ(''); setOpen(false); setActive(0); } inputRef.current?.focus();
   }
   function onEnter() {
     const k = q.trim().toLowerCase(); const exact = k && items?.find((i) => i.barcode.toLowerCase() === k || i.code.toLowerCase() === k);
@@ -29,10 +30,10 @@ export function GoodsSearch({ inputRef, items, picked, canPick, priceOf, onAdd, 
         if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); setQ(''); }
         if (e.key === 'Tab') setOpen(false);
       }} /><kbd>F3</kbd>
-    {open && items && <ul className="goods-list" id="goods-list" role="listbox" aria-label="Kết quả tìm hàng">{list.map((i, n) => { const free = canPick(i); return <li key={i.id} role="option" aria-selected={n === active} aria-disabled={!free} onMouseEnter={() => setActive(n)} onMouseDown={(e) => { e.preventDefault(); pick(i); }}>
+    {open && items && <Drop as="ul" className="goods-list" id="goods-list" role="listbox" aria-label="Kết quả tìm hàng">{list.map((i, n) => { const free = canPick(i); return <li key={i.id} role="option" aria-selected={n === active} aria-disabled={!free} onMouseEnter={() => setActive(n)} onMouseDown={(e) => { e.preventDefault(); pick(i, e.currentTarget); }}>
       <Photo item={i} config={config} /><div><b>{i.name}</b><small>{i.code}{i.reserved > 0 && ` · giữ cho đơn khác ${fmtQty(i.reserved)}`}</small></div>
       <div className="num"><b>{fmtMoney(priceOf(i))}</b><small className={i.qty <= 0 ? 'text-danger' : i.low ? 'text-warn' : ''}>{i.qty <= 0 ? 'Hết hàng' : `Tồn ${fmtQty(i.qty)} ${i.unit}`}</small></div></li>; })}
-      {!list.length && <li className="none">Không có {config.labels.itemShort} khớp với "{q.trim()}".</li>}</ul>}
+      {!list.length && <li className="none">Không có {config.labels.itemShort} khớp với "{q.trim()}".</li>}</Drop>}
   </div>;
 }
 
@@ -42,9 +43,9 @@ export function QuickPick({ items, picked, canPick, priceOf, onAdd, showStock, c
   const categories = [...new Set((items ?? []).map((i) => i.category).filter(Boolean))];
   const list = (items ?? []).filter((i) => !category || i.category === category).sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 60); // best sellers first; the rest is one search away
   return <section className="quick-pick" aria-label="Chọn nhanh hàng hóa">
-    <div className="pos-cats">{['', ...categories].map((c) => <button key={c} aria-pressed={c === category} onClick={() => setCategory(c)}>{c || 'Tất cả'}</button>)}</div>
-    <div className="tiles">{list.map((i) => { const n = picked.get(i.id) ?? 0; return <button key={i.id} className={'tile' + (n ? ' picked' : '')} disabled={!canPick(i)} title={i.name} onClick={() => onAdd(i)}>
-      <span className="tile-photo"><Photo item={i} config={config} />{n > 0 && <b className="tile-qty">{fmtQty(n)}</b>}{i.qty <= 0 && <em>Hết hàng</em>}</span>
+    <div className="pos-cats">{['', ...categories].map((c) => <button key={c} aria-pressed={c === category} onClick={() => setCategory(c)}>{c && <Icon name={config.categoryIcons?.[c] ?? 'box'} size={16} />}{c || 'Tất cả'}</button>)}<Thumb /></div>
+    <div className="tiles" key={category}>{list.map((i) => { const n = picked.get(i.id) ?? 0; return <button key={i.id} className={'tile' + (n ? ' picked' : '')} disabled={!canPick(i)} title={i.name} onClick={(e) => onAdd(i, e.currentTarget)}>
+      <span className="tile-photo"><Photo item={i} config={config} />{n > 0 && <b className="tile-qty" key={n}>{fmtQty(n)}</b>}{i.qty <= 0 && <em>Hết hàng</em>}</span>
       <span className="tile-name">{i.name}</span>
       <span className="tile-foot"><b>{fmtMoney(priceOf(i))}</b>{showStock && i.low && i.qty > 0 && <small className="text-warn">còn {fmtQty(i.qty)}</small>}</span></button>; })}</div>
   </section>;

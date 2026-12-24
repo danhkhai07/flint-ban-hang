@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, can, useApi, replaceUrl, uid, fmtMoney, fmtQty, navigate, linePrice, bookPrice, bookFor, lineAmount } from '../lib.js';
 import { Combo, MoneyInput } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
+import { calm, fly, Rolling, Thumb } from '../motion.jsx';
 import { Till, PickSlip, ReturnSlip, usePrint } from '../print.jsx';
 import { CustomerForm } from './Customers.jsx';
 import { blank, billName, totals, fromOrder, store, DEFAULTS, MAX_BILLS } from '../pos/bill.js';
@@ -60,7 +61,16 @@ export default function Pos({ config, toast }) {
   const setLine = (id, change) => patch((b) => ({ lines: b.lines.map((l) => l.item_id === id ? { ...l, ...change } : l) }));
   const remove = (id) => patch((b) => ({ lines: b.lines.filter((l) => l.item_id !== id) }));
   const canPick = (i) => !isReturn && (i.qty > 0 || !checkStock); const priceOf = (i) => bookPrice(i, book, config.priceRounding);
-  function add(item) {
+  const flight = useRef(null);
+  useLayoutEffect(() => { // the picked picture travels to its row, on a phone to the bar with the total
+    const f = flight.current; flight.current = null; if (!f) return;
+    const row = document.querySelector(`.bill-line[data-key="${f.id}"]`); const sheet = row?.closest('.bill-sheet');
+    if (narrow) { fly(f.from, document.querySelector('.pos-bar strong'), f.src); return; }
+    if (sheet) { const low = row.offsetTop + row.offsetHeight - sheet.clientHeight; if (row.offsetTop < sheet.scrollTop || low > sheet.scrollTop) sheet.scrollTop = Math.max(0, low + 8); }
+    fly(f.from, row?.querySelector('.photo'), f.src); row?.animate([{ backgroundColor: 'var(--tint)' }, { backgroundColor: 'transparent' }], { duration: calm() ? 500 : 900, easing: 'ease-out' });
+  }, [bills]);
+  function add(item, el) {
+    const img = el?.querySelector('img.photo'); flight.current = { id: item.id, from: img?.getBoundingClientRect(), src: img?.currentSrc };
     if (step !== 'cart') { setStep('cart'); setDone(null); }
     patch((b) => ({ lines: b.lines.some((l) => l.item_id === item.id) ? b.lines.map((l) => l.item_id === item.id ? { ...l, qty: (Number(l.qty) || 0) + 1 } : l)
       : [...b.lines, { item_id: item.id, qty: 1, note: '', ...linePrice(item, book, customer, config) }] }));
@@ -135,7 +145,7 @@ export default function Pos({ config, toast }) {
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   }, []);
 
-  const hasLines = lines.length > 0; const extra = (k, label, onClick = () => show(k)) => <button key={k} type="button" className="quiet" onClick={onClick}>{label}</button>;
+  const hasLines = lines.length > 0; const extra = (k, label, icon, onClick = () => show(k)) => <button key={k} type="button" onClick={onClick}><Icon name={icon} />{label}</button>;
   const chipName = (b) => { const c = customers?.find((x) => x.id === b.customer_id); return b.order || !c || c.id === walkIn?.id ? billName(b) : c.name; };
   const chosenWh = active.length > 1 && <label className="burger-row"><Icon name="box" /><span>{config.labels.warehouse}</span><select aria-label={config.labels.warehouse} value={warehouse?.id} onChange={(e) => bill.order ? patch(() => ({ wh: e.target.value })) : setWh(e.target.value)}>{active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>;
   const chosenStaff = <label className="burger-row"><Icon name="person" /><span>Nhân viên</span><select aria-label="Nhân viên bán" value={staff} onChange={(e) => setStaff(e.target.value)}><option value="">Chưa chọn</option>{config.salespeople.map((x) => <option key={x}>{x}</option>)}</select></label>;
@@ -145,7 +155,7 @@ export default function Pos({ config, toast }) {
     <GoodsSearch inputRef={search} items={stock} picked={picked} canPick={canPick} priceOf={priceOf} onAdd={add} multi={settings.multiPick} off={isReturn} config={config} toast={toast} />
     <header className="pos-top">
       <div className="bill-tabs" role="tablist" aria-label="Phiếu đang mở">{bills.map((b) => <span key={b.key} className={'bill-tab ' + b.type + (b.key === bill.key ? ' on' : '')}><button role="tab" aria-selected={b.key === bill.key} onClick={() => open(b.key)}>{chipName(b)}</button>
-        {(bills.length > 1 || b.order) && <button aria-label={`Đóng ${chipName(b)}`} onClick={() => askClose(b)}><Icon name="close" size={13} /></button>}</span>)}</div>
+        {(bills.length > 1 || b.order) && <button aria-label={`Đóng ${chipName(b)}`} onClick={() => askClose(b)}><Icon name="close" size={13} /></button>}</span>)}<Thumb of=".bill-tab.on" /></div>
       <button className="icon-btn" aria-label="Mở phiếu mới" title="Mở phiếu mới (F6)" disabled={bills.length >= MAX_BILLS} onClick={() => addBill('sale')}><Icon name="plus" size={18} /></button>
       <Burger groups={[
         [chosenWh, chosenStaff],
@@ -178,18 +188,18 @@ export default function Pos({ config, toast }) {
               {bill.order?.paid > 0 && <div><span>Đã trả trước</span><span>−{fmtMoney(bill.order.paid)}</span></div>}
               {(bill.note || shown('note')) && <input value={bill.note} autoFocus={!bill.note} maxLength={1000} placeholder="Ghi chú đơn hàng" aria-label="Ghi chú đơn hàng" onChange={(e) => patch(() => ({ note: e.target.value }))} />}
             </div>
-            <div className="extras">{!bill.discount && !shown('discount') && extra('discount', 'Giảm giá')}{!bill.ship && !isOrder && extra('ship', 'Giao hàng', deliver)}{!isOrder && !bill.order && !bill.ship && extra('order', 'Đặt trước', () => preorder(true))}
-              {!bill.note && !shown('note') && extra('note', 'Ghi chú')}{!shown('more') && (config.taxRates.length > 1 || books?.length > 0) && extra('more', 'Khác')}</div>
+            <div className="extras acts">{!bill.discount && !shown('discount') && extra('discount', 'Giảm giá', 'tag')}{!bill.ship && !isOrder && extra('ship', 'Giao hàng', 'truck', deliver)}{!isOrder && !bill.order && !bill.ship && extra('order', 'Đặt trước', 'clock', () => preorder(true))}
+              {!bill.note && !shown('note') && extra('note', 'Ghi chú', 'note')}{!shown('more') && (config.taxRates.length > 1 || books?.length > 0) && extra('more', 'Khác', 'sliders')}</div>
           </div>
           <footer className="panel-foot">
-            <div className="grand"><span>{fmtQty(sum.count)} món</span><strong>{fmtMoney(sum.due)}</strong></div>
+            <div className="grand"><span>{fmtQty(sum.count)} món</span><strong><Rolling value={sum.due} format={fmtMoney} /></strong></div>
             {hasLines && <Pay pay={pay} due={sum.due} kind={kind} config={config} isWalkIn={isWalkIn} customer={customer} onChange={(v) => patch(() => v)} />}
             {noAddress && hasLines && <p className="notice">Nhập người nhận, điện thoại và địa chỉ giao.</p>}
             {fail && <p className="form-error" role="alert">{fail}</p>}
-            <button className="pos-cta" disabled={!ready || pay.blocked || busy} onClick={submit}>{isOrder ? 'Lưu đơn đặt trước' : bill.ship ? 'Giao hàng' : 'Thanh toán'}<kbd>F9</kbd></button>
+            <button className={'pos-cta' + (busy ? ' busy' : '')} disabled={!ready || pay.blocked || busy} onClick={submit}>{busy ? 'Đang lưu…' : isOrder ? 'Lưu đơn đặt trước' : bill.ship ? 'Giao hàng' : 'Thanh toán'}<kbd>F9</kbd></button>
           </footer></>}
       </aside></>}
-    <button className="pos-bar" disabled={!hasLines && !isReturn} onClick={() => setCartOpen(true)}><span>{isReturn ? 'Hoàn tiền' : `Thanh toán · ${fmtQty(sum.count)} món`}</span>{!isReturn && <strong>{fmtMoney(sum.due)}</strong>}</button>
+    <button className="pos-bar" disabled={!hasLines && !isReturn} onClick={() => setCartOpen(true)}><span>{isReturn ? 'Hoàn tiền' : `Thanh toán · ${fmtQty(sum.count)} món`}</span>{!isReturn && <strong><Rolling value={sum.due} format={fmtMoney} /></strong>}</button>
 
     {dialog === 'customer' && <CustomerForm config={config} onClose={() => setDialog('')} onSaved={async (id) => { setDialog(''); const list = await api('/api/customers'); reloadCustomers(); setCustomer(id, list); }} />}
     {['invoice', 'pick-return'].includes(dialog) && <Recent first="invoice" returning={dialog === 'pick-return'} config={config} onClose={() => setDialog('')} onReturn={openReturn} onProcess={openOrder} onPrint={(d) => print(<Till doc={d} config={config} />)} />}

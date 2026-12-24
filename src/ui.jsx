@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons.jsx';
+import { Thumb, useExit } from './motion.jsx';
 import { api, asset, BASE, navigate, fmtQty, fmtMoney, normalize, topMenu } from './lib.js';
 
 export function Link({ to, children, className, ...rest }) {
@@ -29,11 +30,11 @@ export function PageHead({ title, children, sub }) {
 }
 
 export function Modal({ title, onClose, children, wide, footer, sheet, sub }) {
-  const ref = useRef(null);
+  const ref = useRef(null); const shell = useRef(null); useExit(shell, 170);
   useEffect(() => {
     const prev = document.activeElement;
     ref.current?.focus();
-    const me = ref.current; const stack = () => [...document.querySelectorAll('.modal')];
+    const me = ref.current; const stack = () => [...document.querySelectorAll('.overlay:not([data-ghost]) .modal')];
     const onKey = (e) => { // only the top dialog closes and keeps the focus inside
       if (stack().at(-1) !== me) return;
       if (e.key === 'Escape') { onClose(); return; }
@@ -46,7 +47,7 @@ export function Modal({ title, onClose, children, wide, footer, sheet, sub }) {
     document.body.classList.add('modal-open');
     return () => { window.removeEventListener('keydown', onKey); if (stack().filter((m) => m !== me).length === 0) document.body.classList.remove('modal-open'); prev?.focus?.(); };
   }, []);
-  return createPortal(<div className={'overlay' + (sheet ? ' side-sheet' : '')} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+  return createPortal(<div className={'overlay' + (sheet ? ' side-sheet' : '')} ref={shell} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
     <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
       <div className="modal-head"><div><h2>{title}</h2>{sub}</div><button className="icon-btn" aria-label="Đóng" onClick={onClose}><Icon name="close" size={16} /></button></div>
       <div className="modal-body">{children}</div>
@@ -54,6 +55,9 @@ export function Modal({ title, onClose, children, wide, footer, sheet, sub }) {
     </div>
   </div>, document.body);
 }
+
+// Whatever opens over the page: a menu, a result list, a panel. It grows out of its button and fades when it goes.
+export function Drop({ as: Tag = 'div', className = '', ...rest }) { const ref = useRef(null); useExit(ref); return <Tag ref={ref} className={'drop-in ' + className} {...rest} />; }
 
 // Secondary actions: [{ label, onClick, danger }]
 export function Menu({ items, label = 'Thao tác khác' }) {
@@ -66,7 +70,7 @@ export function Menu({ items, label = 'Thao tác khác' }) {
   const list = items.filter(Boolean);
   return list.length > 0 && <div className="menu" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.nativeEvent.stopImmediatePropagation(); setOpen(false); } }}>
     <button type="button" className="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
-    {open && <div className="menu-list" role="menu">{list.map((i) => <button key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : ''} onClick={() => { setOpen(false); i.onClick(); }}>{i.label}</button>)}</div>}</div>;
+    {open && <Drop className="menu-list" role="menu">{list.map((i) => <button key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : ''} onClick={() => { setOpen(false); i.onClick(); }}>{i.label}</button>)}</Drop>}</div>;
 }
 
 export function Meter({ value, tone = '' }) {
@@ -75,12 +79,12 @@ export function Meter({ value, tone = '' }) {
 
 // Product picture, or the icon of its category
 export function Photo({ item, config, className = '' }) {
-  return item?.image ? <img className={'photo ' + className} src={asset(item.image)} alt="" loading="lazy" draggable="false" />
+  return item?.image ? <img className={'photo ' + className} src={asset(item.image)} alt="" loading="lazy" decoding="async" draggable="false" />
     : <span className={'photo blank ' + className}><Icon name={config?.categoryIcons?.[item?.category] ?? 'box'} size={24} /></span>;
 }
 
 export function Tabs({ tabs, value, onChange, label }) {
-  return <div className="tabs" role="tablist" aria-label={label}>{tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}</div>;
+  return <div className="tabs" role="tablist" aria-label={label}>{tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}{n !== undefined && <span>{n}</span>}</button>)}<Thumb /></div>;
 }
 
 // Lists show the newest part first; the rest is loaded on request.
@@ -147,14 +151,14 @@ export function ItemPicker({ onPick, warehouseId, exclude = [], sale }) {
         if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
         if (e.key === 'Enter' && items[active]) { e.preventDefault(); pick(items[active]); }
       }} />
-    {open && items.length > 0 && <ul className={'picker-list' + (sale ? ' with-photo' : '')} role="listbox">
+    {open && items.length > 0 && <Drop as="ul" className={'picker-list' + (sale ? ' with-photo' : '')} role="listbox">
       {items.map((i, idx) => <li key={i.id} role="option" aria-selected={idx === active} className={idx === active ? 'active' : ''}
         onMouseDown={(e) => { e.preventDefault(); pick(i); }}>
         {sale && <Photo item={i} />}<span><b>{i.code}</b> {i.name}</span>
         {sale ? <span className="muted">Bán được <b className={i.available <= 0 ? 'text-danger' : ''}>{fmtQty(i.available)}</b> {i.unit} · {fmtMoney(i.price)}</span>
           : <span className="muted">Tồn {fmtQty(i.qty)} {i.unit} · Vốn {fmtMoney(i.cost)}</span>}
       </li>)}
-    </ul>}
+    </Drop>}
   </div>;
 }
 
@@ -173,16 +177,16 @@ export function Combo({ value, options, onPick, placeholder, label, autoFocus, i
         if (e.key === 'Enter') { e.preventDefault(); if (list[active]) { pick(list[active]); e.currentTarget.blur(); } }
         if (e.key === 'Escape' && q !== null) { e.stopPropagation(); e.currentTarget.blur(); }
       }} />
-    {q !== null && <ul className="picker-list" role="listbox">{list.map((o, i) => <li key={o.id} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
+    {q !== null && <Drop as="ul" className="picker-list" role="listbox">{list.map((o, i) => <li key={o.id} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}
       onMouseDown={(e) => { e.preventDefault(); pick(o); document.activeElement.blur(); }}><span>{o.label}</span><span className="muted">{o.sub}</span></li>)}
-      {!list.length && <li className="muted">Không tìm thấy</li>}</ul>}
+      {!list.length && <li className="muted">Không tìm thấy</li>}</Drop>}
   </div>;
 }
 
 export function useToast() {
   const [toast, setToast] = useState(null);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t); }, [toast]);
-  return [toast && <div className={'toast ' + (toast.tone ?? '')} role="status">{toast.text}</div>, (text, tone) => setToast({ text, tone })];
+  return [toast && <Drop key={toast.at} className={'toast ' + (toast.tone ?? '')} role="status"><Icon name={toast.tone === 'error' ? 'close' : 'check'} size={18} />{toast.text}</Drop>, (text, tone) => setToast({ text, tone, at: Date.now() })];
 }
 
 // ---------- filters ----------
@@ -259,13 +263,13 @@ export function FilterBar({ q, onQ, placeholder = 'Tìm kiếm…', fields, valu
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.6 5.4V13l-2.8 1V8.4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
         Bộ lọc{active.length > 0 && <span className="count">{active.length}</span>}
       </button>
-      {open && <div className="filter-panel" role="dialog" aria-label="Bộ lọc">
+      {open && <Drop className="filter-panel" role="dialog" aria-label="Bộ lọc">
         <FilterFields fields={fields} values={values} set={set} />
         <div className="filter-foot">
           <button type="button" className="button" disabled={!active.length} onClick={clearAll}>Xóa bộ lọc</button>
           <button type="button" className="button primary" onClick={() => setOpen(false)}>Xong</button>
         </div>
-      </div>}
+      </Drop>}
     </div>
     {active.length > 0 && <div className="filter-chips">
       {active.map((f) => <span key={f.key} className="filter-chip">{f.type === 'check' ? '' : f.label + ': '}<b>{display(f, values[f.key])}</b>

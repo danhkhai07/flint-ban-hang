@@ -1,7 +1,7 @@
 // The menu as two bars above the page. Phones keep the drawer of the other layout.
 import React, { useEffect, useRef, useState } from 'react';
 import { asset, can } from './lib.js';
-import { Link } from './ui.jsx';
+import { Drop, Link } from './ui.jsx';
 import { Icon } from './icons.jsx';
 
 const ORDER = ['home', 'box', 'order', 'users', 'doc'];
@@ -12,7 +12,7 @@ function Entry({ section, on, within, open, setOpen, right }) {
   const close = () => setOpen(''); const shown = open === section.label;
   return <li onMouseEnter={() => setOpen(section.label)} onMouseLeave={close}>
     <button type="button" className={on ? 'on' : ''} aria-expanded={shown} aria-haspopup="true" onClick={() => setOpen(section.label)}>{label}</button>
-    {shown && <div className={'top-drop' + (right ? ' right' : '')}><ul>{section.links.map(([to, text]) => <li key={to}><Link to={to} aria-current={within(to) ? 'page' : undefined} onClickCapture={close}>{text}</Link></li>)}</ul></div>}
+    {shown && <Drop className={'top-drop' + (right ? ' right' : '')}><ul>{section.links.map(([to, text]) => <li key={to}><Link to={to} aria-current={within(to) ? 'page' : undefined} onClickCapture={close}>{text}</Link></li>)}</ul></Drop>}
   </li>;
 }
 

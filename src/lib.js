@@ -27,6 +27,7 @@ export async function api(path, method = 'GET', data, { key = method === 'GET' ?
       if (!(error instanceof TypeError) || tries >= 2) throw Error(error instanceof TypeError ? 'Mất kết nối tới máy chủ. Kiểm tra mạng rồi bấm lại, dữ liệu không bị lưu hai lần.' : error.message);
       tries += 1; await wait(tries * 1200); continue;
     }
+    if (method !== 'GET') forget();
     if (out.ok) return out.body;
     if (out.status === 401 && path !== '/api/login') hooks.signedOut?.();
     if (out.body.need && hooks.need) { const more = await hooks.need(out.body.need, out.body.error, Boolean(payload?.approve)); if (more) { payload = { ...data, ...more }; continue; } }
@@ -34,13 +35,17 @@ export async function api(path, method = 'GET', data, { key = method === 'GET' ?
   }
 }
 
+// Lists and overviews seen before show at once while the fresh copy loads. Single documents always load first, because forms start from them.
+const kept = new Map(); let version = 0;
+const keeps = (path) => /^\/api\/(sales\/(overview|stock)|[\w-]+)(\?|$)/.test(path ?? '');
+const forget = () => { kept.clear(); version += 1; };
 export function useApi(path, deps = []) {
-  const [state, setState] = useState({ data: null, error: '' });
+  const [state, setState] = useState(() => ({ data: kept.get(path) ?? null, error: '' }));
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!path) return undefined;
-    let live = true;
-    api(path).then((data) => live && setState({ data, error: '' }))
+    let live = true; const asked = version; if (kept.has(path)) setState({ data: kept.get(path), error: '' });
+    api(path).then((data) => { if (keeps(path) && asked === version) { if (kept.size > 60) kept.clear(); kept.set(path, data); } if (live) setState({ data, error: '' }); })
       .catch((e) => live && setState((s) => ({ data: s.data, error: e.message })));
     return () => { live = false; };
   }, [path, tick, ...deps]);

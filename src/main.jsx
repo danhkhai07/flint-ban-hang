@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/500.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import './styles.css';
 import './sales.css';
+import './pos.css';
 import './list.css';
 import './top.css';
+import './motion.css';
 import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, topMenu, DOC_TYPES } from './lib.js';
 import { Link, Menu, Section, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
@@ -113,8 +116,8 @@ function App() {
       <div className="me">{me}</div>
     </nav>
     {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-    <main className="content">
-      <Section.Provider value={section && { ...section, path }}>{section || !first ? route(path, { config, toast, reloadConfig: load }) : <p className="empty">Bạn không có quyền xem trang này.</p>}</Section.Provider></main>
+    <main className="content"><div className="page" key={path}>
+      <Section.Provider value={section && { ...section, path }}>{section || !first ? route(path, { config, toast, reloadConfig: load }) : <p className="empty">Bạn không có quyền xem trang này.</p>}</Section.Provider></div></main>
     {toastEl}{password && <PasswordForm toast={toast} onClose={() => setPassword(false)} />}<Gatekeeper config={config} />
   </div>;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, useApi, fmtMoney, fmtDateTime, fmtDay, navigate, ORDER_STAGES, TONES, SHIP, SHIP_TONES } from '../lib.js';
-import { Badge, Empty, Modal, Search, Tabs } from '../ui.jsx';
+import { Badge, Drop, Empty, Modal, Search, Tabs } from '../ui.jsx';
 import { Icon } from '../icons.jsx';
 import { DEFAULTS } from './bill.js';
 
@@ -12,7 +12,7 @@ export function Burger({ groups }) {
     document.addEventListener('mousedown', close); window.addEventListener('keydown', esc); return () => { document.removeEventListener('mousedown', close); window.removeEventListener('keydown', esc); };
   }, [open]);
   return <div className="burger" ref={ref}><button className="icon-btn" aria-label="Mở menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? 'close' : 'menu'} size={22} /></button>
-    {open && <div className="burger-menu" role="menu">{groups.map((items, i) => <div key={i}>{items.filter(Boolean).map((item, n) => { if (!Array.isArray(item)) return React.cloneElement(item, { key: n }); const [icon, label, onClick, side, off] = item; return <button key={label} role="menuitem" disabled={off} onClick={() => { setOpen(false); onClick(); }}><Icon name={icon} /><span>{label}</span>{side && <small>{side}</small>}</button>; })}</div>)}</div>}</div>;
+    {open && <Drop className="burger-menu" role="menu">{groups.map((items, i) => <div key={i}>{items.filter(Boolean).map((item, n) => { if (!Array.isArray(item)) return React.cloneElement(item, { key: n }); const [icon, label, onClick, side, off] = item; return <button key={label} role="menuitem" disabled={off} onClick={() => { setOpen(false); onClick(); }}><Icon name={icon} /><span>{label}</span>{side && <small>{side}</small>}</button>; })}</div>)}</Drop>}</div>;
 }
 
 const LISTS = { invoice: ['Hóa đơn', '/api/orders?stage=delivered', '/don-hang?stage=delivered'], order: ['Đơn đặt hàng', '/api/orders?stage=open', '/don-hang?stage=open'], shipment: ['Vận đơn', '/api/shipments?', '/giao-hang'], return: ['Phiếu trả', '/api/returns?', '/tra-hang'] };

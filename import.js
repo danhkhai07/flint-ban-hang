@@ -3,11 +3,11 @@ import { HttpError } from './kho/engine.js';
 
 const bad = (message) => new HttpError(400, message);
 const MAX = 5000;
-// "1.250.000", "1,250,000", "12,5", "12.500 đ" and plain numbers
+// "1.250.000", "1,250,000", "12,5", "12.500 đ" and plain numbers. "0,125" and "1.250,500" are fractions
 export function readNumber(v) {
   if (typeof v === 'number') return v;
   const s = String(v ?? '').replace(/[\s₫đ]/gi, ''); if (!s) return undefined;
-  if (/^-?\d{1,3}([.,]\d{3})+$/.test(s)) return Number(s.replace(/[.,]/g, ''));
+  if (/^-?[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/.test(s)) return Number(s.replace(/[.,]/g, ''));
   const n = Number(s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replaceAll('.', '').replace(',', '.') : s.replaceAll(',', ''));
   return Number.isFinite(n) ? n : NaN;
 }

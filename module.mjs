@@ -43,7 +43,7 @@ export function createModule({ db = 'banhang.sqlite', config = 'banhang.config.j
   app.onSignOut((id) => run('DELETE FROM sessions WHERE user_id=?', id));
 
   // ---------- backups ----------
-  const dir = backups === false || !file ? null : resolve(backups.dir ?? join(dirname(file), 'backups')); const keep = backups.keep ?? 14;
+  const dir = backups === false || !file ? null : resolve(backups.dir ?? join(dirname(file), 'backups')); const keep = Math.max(1, Math.floor(backups.keep) || 14); // an empty setting must not delete every copy
   const listBackups = () => dir && existsSync(dir) ? readdirSync(dir).filter((n) => /^banhang-[\d-]+\.sqlite$/.test(n)).sort().reverse().map((name) => ({ name, size: statSync(join(dir, name)).size, at: statSync(join(dir, name)).mtime.toISOString() })) : [];
   function backup() {
     if (!dir) throw new HttpError(400, 'Sao lưu đang tắt.');

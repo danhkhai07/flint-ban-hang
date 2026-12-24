@@ -80,7 +80,7 @@ export function createExtras({ db, config, kho, books, imageUrls, helpers }) {
     if (data.status === 'returned' && h.document_id) { // undelivered goods go back on the shelf
       const o = books(h.customer_id).orders.get(h.order_id);
       const lines = all('SELECT item_id, qty FROM document_lines WHERE document_id=?', h.document_id).map((l) => ({ item_id: l.item_id, qty: Math.min(l.qty, o.delivered.get(l.item_id) - o.returned.get(l.item_id)) })).filter((l) => l.qty > 0);
-      if (lines.length) returnId = writeReturn({ order_id: h.order_id, warehouse_id: one('SELECT warehouse_id FROM documents WHERE id=?', h.document_id).warehouse_id, reason: config.failedDeliveryReason ?? 'Giao không thành công', note: `Vận đơn ${h.number}${note ? ': ' + note : ''}`, lines, occurred_at: data.occurred_at });
+      if (lines.length) returnId = writeReturn({ order_id: h.order_id, warehouse_id: one('SELECT warehouse_id FROM documents WHERE id=?', h.document_id).warehouse_id, reason: config.failedDeliveryReason ?? 'Giao không thành công', note: `Vận đơn ${h.number}${note ? ': ' + note : ''}`, lines, occurred_at: data.occurred_at }, true);
     }
     run('UPDATE shipments SET status=?, history=?, return_id=? WHERE id=?', data.status, JSON.stringify([...h.history, { at, status: data.status, ...(note && { note }) }]), returnId, id);
   }

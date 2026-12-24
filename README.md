@@ -144,6 +144,8 @@ Dự án mới dùng menu ngang ngay từ đầu: `npm run new -- ../ten-du-an -
 - **Đơn hàng:** Nháp → Đã xác nhận (giữ hàng, trừ vào số "bán được") → Xuất một phần → Đã giao đủ. Giao được nhiều đợt, từ kho khác nhau.
 - **Công nợ phát sinh khi giao hàng**, theo tỷ lệ giá trị phần đã giao (gồm giảm giá, VAT, phí). Hạn trả = ngày giao đợt đầu + số ngày được nợ.
 - **Tiền thu theo đơn** ở lại đơn đó. Tiền thu chung, tiền của đơn đã hủy và phần thu dư sẽ trừ nợ đầu kỳ trước, rồi đến đơn giao cũ nhất; còn dư là tiền khách trả trước, có thể hoàn lại.
+- **Hạn mức nợ** (khi đặt `block`) tính sau khi trừ tiền khách trả ngay lúc mua, nên khách trả đủ vẫn mua được.
+- **Giao thất bại, hàng hoàn về đủ** thì khách không còn nợ phí giao hàng. Khách nhận rồi mới trả hàng thì phí giao vẫn tính.
 - **Hủy đơn** hoàn hàng về kho và chuyển tiền đã thu thành tiền trả trước.
 - Tiến độ giao, số đã thu và công nợ đều được tính lại từ chứng từ, không lưu sẵn, nên không bị lệch khi hủy phiếu.
 

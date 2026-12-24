@@ -161,6 +161,8 @@ export function DocumentForm({ type, id, config, toast }) {
   const subtotal = doc.lines.reduce((s, l) => s + Math.round((Number(l.qty) || 0) * (hasMoney(type) ? l.unit_cost : l.cost)), 0);
   const total = subtotal - (type === 'receipt' ? Math.min(doc.discount, subtotal) : 0);
 
+  const gap = doc.lines.reduce((s, l) => s + Math.round(((Number(l.actual_qty) || 0) - l.stock) * l.cost), 0);
+
   async function save(complete) {
     setBusy(true); setError('');
     try {
@@ -176,6 +178,7 @@ export function DocumentForm({ type, id, config, toast }) {
       <Link className="button" to={t.path}>Quay lại</Link>
     </PageHead>
     <div className="doc-form">
+      <div className="form-main">
       <section className="card lines-card">
         <ItemPicker warehouseId={doc.warehouse_id} exclude={doc.lines.map((l) => l.item_id)} onPick={(item) => setDoc((d) => ({ ...d, lines: [...d.lines, {
           item_id: item.id, code: item.code, name: item.name, unit: item.unit, image: item.image, stock: item.qty, cost: item.cost,
@@ -188,42 +191,43 @@ export function DocumentForm({ type, id, config, toast }) {
             const short = ['issue', 'transfer', 'supplier_return'].includes(type) && Number(l.qty) > l.stock;
             return <tr key={l.item_id}>
               <td className="line-name at-main"><div className="cell-item"><Photo item={l} config={config} /><div><b>{l.name}</b><small>{l.code} · {l.unit}</small></div></div></td>
-              <td className="num muted at-low"><span className="phone">Tồn </span>{fmtQty(l.stock)}</td>
-              {type === 'count' ? <><td className="num at-qty"><input className="num-input" type="number" min="0" step={qtyStep()} value={l.actual_qty ?? ''} aria-label={'Thực tế ' + l.code}
+              <td className="num muted at-low"><span className="phone">Tồn </span>{fmtQty(l.stock)}{type === 'count' && <span className="phone"> · lệch {fmtQty((Number(l.actual_qty) || 0) - l.stock)}</span>}</td>
+              {type === 'count' ? <><td className="num at-qty" data-label="Thực tế"><input className="num-input" type="number" min="0" step={qtyStep()} value={l.actual_qty ?? ''} aria-label={'Thực tế ' + l.code}
                 onChange={(e) => setLine(i, 'actual_qty', e.target.value)} /></td>
                 <td className={'num desk ' + ((l.actual_qty - l.stock) > 0 ? 'text-green' : (l.actual_qty - l.stock) < 0 ? 'text-danger' : '')}>{fmtQty((Number(l.actual_qty) || 0) - l.stock)}</td></>
-                : <td className="num at-qty"><input className={'num-input' + (short ? ' invalid' : '')} type="number" min="0" step={qtyStep()} value={l.qty} aria-label={'Số lượng ' + l.code}
+                : <td className="num at-qty" data-label="Số lượng"><input className={'num-input' + (short ? ' invalid' : '')} type="number" min="0" step={qtyStep()} value={l.qty} aria-label={'Số lượng ' + l.code}
                   onChange={(e) => setLine(i, 'qty', e.target.value)} />{short && <div className="text-danger small">Vượt tồn</div>}</td>}
-              {hasMoney(type) && <td className="num at-price"><MoneyInput className="num-input wide" value={l.unit_cost} aria-label={'Đơn giá ' + l.code} onChange={(v) => setLine(i, 'unit_cost', v)} /></td>}
+              {hasMoney(type) && <td className="num at-price" data-label="Đơn giá"><MoneyInput className="num-input wide" value={l.unit_cost} aria-label={'Đơn giá ' + l.code} onChange={(v) => setLine(i, 'unit_cost', v)} /></td>}
               <td className="num at-sum">{type === 'count' ? fmtMoney(Math.round(((Number(l.actual_qty) || 0) - l.stock) * l.cost)) : fmtMoney(Math.round((Number(l.qty) || 0) * (hasMoney(type) ? l.unit_cost : l.cost)))}</td>
-              <td className="at-end"><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}><Icon name="close" /></button></td>
+              <td className="at-end"><button className="icon-btn" aria-label={'Bỏ ' + l.code} onClick={() => setDoc((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}><Icon name="close" size={16} /></button></td>
             </tr>;
           })}</tbody></table></div> : <Empty>Tìm và chọn {config.labels.itemShort} ở ô phía trên để thêm vào phiếu.</Empty>}
       </section>
-      <aside className="card side">
+      <section className="card doc-facts">
         <Field label="Thời gian"><input type="datetime-local" value={doc.occurred_at} onChange={(e) => set('occurred_at', e.target.value)} /></Field>
+        {type !== 'count' && <Field label="Số chứng từ gốc"><input value={doc.ref} placeholder={type === 'receipt' ? 'Số hóa đơn của nhà cung cấp' : ''} onChange={(e) => set('ref', e.target.value)} maxLength={80} /></Field>}
+        <Field label="Ghi chú" wide><input value={doc.note} onChange={(e) => set('note', e.target.value)} maxLength={1000} /></Field>
+      </section>
+      </div>
+      <aside className="card side stock-side">
+        {hasMoney(type) && <Field label={config.labels.supplier}><select value={doc.supplier_id ?? ''} onChange={(e) => set('supplier_id', e.target.value)} required>
+          <option value="">Chọn {config.labels.supplier.toLowerCase()}</option>
+          {suppliers?.filter((s) => s.active || s.id === doc.supplier_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
         <Field label={type === 'transfer' ? 'Từ kho' : config.labels.warehouse}><select value={doc.warehouse_id} onChange={(e) => set('warehouse_id', e.target.value)}>
           {active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
         {type === 'transfer' && <Field label="Đến kho"><select value={doc.to_warehouse_id ?? ''} onChange={(e) => set('to_warehouse_id', e.target.value)}>
           {active.filter((w) => w.id !== doc.warehouse_id).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>}
-        {hasMoney(type) && <Field label={config.labels.supplier}><select value={doc.supplier_id ?? ''} onChange={(e) => set('supplier_id', e.target.value)} required>
-          <option value="">Chọn {config.labels.supplier.toLowerCase()}</option>
-          {suppliers?.filter((s) => s.active || s.id === doc.supplier_id).map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}</select></Field>}
         {type === 'issue' && <Field label="Lý do xuất"><select value={doc.reason} onChange={(e) => set('reason', e.target.value)}>
           {config.issueReasons.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></Field>}
-        {type !== 'count' && <Field label="Số chứng từ gốc" hint={type === 'receipt' ? 'Số hóa đơn của NCC' : ''}><input value={doc.ref} onChange={(e) => set('ref', e.target.value)} maxLength={80} /></Field>}
-        <Field label="Ghi chú"><textarea rows={2} value={doc.note} onChange={(e) => set('note', e.target.value)} maxLength={1000} /></Field>
         <dl className="totals">
-          <div><dt>Tổng số lượng</dt><dd>{fmtQty(doc.lines.reduce((s, l) => s + (Number(type === 'count' ? l.actual_qty : l.qty) || 0), 0))}</dd></div>
-          {type !== 'count' && <div><dt>{hasMoney(type) ? 'Tổng tiền hàng' : 'Giá trị (giá vốn)'}</dt><dd>{fmtMoney(subtotal)}</dd></div>}
+          <div><dt>{type === 'count' ? 'Tổng đếm được' : 'Tổng số lượng'}</dt><dd>{fmtQty(doc.lines.reduce((s, l) => s + (Number(type === 'count' ? l.actual_qty : l.qty) || 0), 0))}</dd></div>
+          {type === 'receipt' && <><div><dt>Tiền hàng</dt><dd>{fmtMoney(subtotal)}</dd></div>
+            <div><dt>Chiết khấu</dt><dd><MoneyInput className="total-input" placeholder="0" aria-label="Chiết khấu" value={doc.discount} onChange={(v) => set('discount', v)} /></dd></div></>}
+          <div className="grand"><dt>{type === 'receipt' ? 'Cần trả' : type === 'count' ? 'Giá trị lệch' : type === 'supplier_return' ? 'Giá trị trả' : 'Theo giá vốn'}</dt><dd>{fmtMoney(type === 'count' ? gap : total)}</dd></div>
         </dl>
-        {type === 'receipt' && <>
-          <Field label="Chiết khấu"><MoneyInput value={doc.discount} onChange={(v) => set('discount', v)} /></Field>
-          <dl className="totals"><div className="strong"><dt>Cần trả NCC</dt><dd>{fmtMoney(total)}</dd></div></dl>
-          <Field label="Tiền trả NCC" hint={total > 0 && <button type="button" className="linkish" onClick={() => set('paid', total)}>Trả đủ {fmtMoney(total)}</button>}>
-            <MoneyInput value={doc.paid} onChange={(v) => set('paid', v)} /></Field>
-          {total - doc.paid > 0 && <p className="muted small">Ghi nợ NCC: <b>{fmtMoney(total - Math.min(doc.paid, total))}</b></p>}
-        </>}
+        {type === 'receipt' && <><Field label="Trả nhà cung cấp ngay" hint={total > 0 && doc.paid !== total && <button type="button" className="fill" onClick={() => set('paid', total)}>Trả đủ {fmtMoney(total)}</button>}>
+            <MoneyInput placeholder="0" value={doc.paid} onChange={(v) => set('paid', v)} /></Field>
+          {total - doc.paid > 0 && <p className="owe"><span>Ghi nợ nhà cung cấp</span><b>{fmtMoney(total - Math.min(doc.paid, total))}</b></p>}</>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="side-actions">
           <button className="button" disabled={busy} onClick={() => save(false)}>Lưu tạm</button>

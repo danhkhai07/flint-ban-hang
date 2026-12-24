@@ -33,10 +33,9 @@ export function PageHead({ title, children, sub }) {
 }
 
 export function Modal({ title, onClose, children, wide, footer, sheet, sub }) {
-  const ref = useRef(null); const shell = useRef(null); useExit(shell, 170);
+  const ref = useRef(null); const shell = useRef(null); useExit(shell, 170); const [prev] = useState(() => document.activeElement); // before a field with autoFocus takes it
   useEffect(() => {
-    const prev = document.activeElement;
-    ref.current?.focus();
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     const me = ref.current; const stack = () => [...document.querySelectorAll('.overlay:not([data-ghost]) .modal')];
     const onKey = (e) => { // only the top dialog closes and keeps the focus inside
       if (stack().at(-1) !== me) return;
@@ -149,7 +148,7 @@ export function ItemPicker({ onPick, warehouseId, exclude = [], sale }) {
   }, [q, all, exclude.join()]);
   const pick = (item) => { onPick(item); setQ(''); setOpen(false); };
   return <div className="picker">
-    <input value={q} placeholder="Tìm hàng theo mã hoặc tên để thêm (F3)" aria-label="Thêm hàng vào phiếu" id="item-picker"
+    <input value={q} placeholder={'Tìm hàng để thêm vào phiếu' + (window.matchMedia('(hover: hover)').matches ? ' (F3)' : '')} aria-label="Thêm hàng vào phiếu" id="item-picker"
       onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
       onChange={(e) => { setQ(e.target.value); setOpen(true); }}
       onKeyDown={(e) => {

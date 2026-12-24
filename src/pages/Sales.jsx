@@ -30,10 +30,10 @@ function DeliverForm({ order, config, onClose, onDone }) {
       <Field label={'Xuất từ ' + config.labels.warehouse.toLowerCase()}><select value={wh} onChange={(e) => setWh(e.target.value)}>{warehouses?.filter((w) => w.active).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
       <Field label="Ghi chú phiếu xuất"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Người giao, biển số xe…" /></Field>
     </div>
-    <div className="table-wrap" style={{ marginTop: 14 }}><table className="table lines"><thead><tr><th>Hàng</th><th className="num">Còn phải giao</th><th className="num">Tồn kho</th><th className="num">Giao lần này</th></tr></thead>
-      <tbody>{lines.map((l, i) => { const over = stock && Number(l.now) > inStock(l); return <tr key={l.id}><td><b>{l.code}</b> {l.name} <span className="muted">({l.unit})</span></td><td className="num">{fmtQty(l.left)}</td>
-        <td className={'num ' + (over ? 'text-danger' : 'muted')}>{fmtQty(inStock(l))}</td>
-        <td className="num"><input type="number" className={'num-input' + (over || Number(l.now) > l.left ? ' invalid' : '')} min="0" max={l.left} step={qtyStep()} value={l.now} aria-label={'Giao ' + l.code}
+    <div className="table-wrap" style={{ marginTop: 14 }}><table className="table lines fold"><thead><tr><th>Hàng</th><th className="num">Còn phải giao</th><th className="num">Tồn kho</th><th className="num">Giao lần này</th></tr></thead>
+      <tbody>{lines.map((l, i) => { const over = stock && Number(l.now) > inStock(l); return <tr key={l.id}><td className="at-main"><div className="cell-item"><Photo item={l} config={config} /><div><b>{l.name}</b><small>{l.code} · {l.unit}</small></div></div></td><td className="num at-price" data-label="Còn phải giao">{fmtQty(l.left)}</td>
+        <td className={'num at-sum ' + (over ? 'text-danger' : 'muted')} data-label="Tồn kho">{fmtQty(inStock(l))}</td>
+        <td className="num at-qty" data-label="Giao lần này"><input type="number" className={'num-input' + (over || Number(l.now) > l.left ? ' invalid' : '')} min="0" max={l.left} step={qtyStep()} value={l.now} aria-label={'Giao ' + l.code}
           onChange={(e) => setLines(lines.map((x, j) => j === i ? { ...x, now: e.target.value } : x))} /></td></tr>; })}</tbody></table></div>
     {short && <p className="notice">Không đủ tồn ở kho này. <button type="button" className="linkish" onClick={() => setLines(lines.map((l) => ({ ...l, now: Math.max(0, Math.min(l.left, inStock(l))) })))}>Chỉ giao phần có sẵn</button></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -286,7 +286,7 @@ export function SalesForm({ kind, id, config, toast }) {
           <div className="extras">{[['discount', 'Giảm giá', doc.discount], ['fee', config.labels.fee, doc.fee], config.taxRates.length > 1 && ['tax', 'VAT', doc.tax_rate]].filter((x) => x && !x[2] && !shown.includes(x[0])).map(([k, l]) => <button key={k} type="button" className="quiet" onClick={() => setShown([...shown, k])}>{l}</button>)}</div>
           <div className="grand"><dt>Tổng cộng</dt><dd>{fmtMoney(total)}</dd></div>
         </dl>
-        {isOrder && <div className="pair"><Field label="Khách trả ngay" hint={total > 0 && pay.amount !== total && <button type="button" className="linkish" onClick={() => setPay({ ...pay, amount: total })}>Trả đủ</button>}><MoneyInput placeholder="0" value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} /></Field>
+        {isOrder && <div className="pair"><Field label="Khách trả ngay" hint={total > 0 && pay.amount !== total && <button type="button" className="fill" onClick={() => setPay({ ...pay, amount: total })}>Trả đủ</button>}><MoneyInput placeholder="0" value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} /></Field>
           <Field label="Hình thức"><select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>{config.paymentMethods.map((m) => <option key={m}>{m}</option>)}</select></Field></div>}
         {overLimit && <p className="notice">Sau đơn này khách nợ {fmtMoney(debtAfter)}, vượt hạn mức {fmtMoney(customer.credit_limit)}.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}

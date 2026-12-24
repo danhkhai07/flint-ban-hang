@@ -5,7 +5,7 @@
 [data-layout="top"] :is(.button, input, select, textarea) { border-radius: 10px; }
 [data-layout="top"] .button.primary { background: var(--accent); border-color: var(--accent); } [data-layout="top"] .button.primary:hover { background: var(--accent-ink); }
 [data-layout="top"] .filter-list { display: grid; gap: 1px; } [data-layout="top"] .filter-side { display: none; }
-[data-layout="top"] :is(.list, .card, .card.flush) { border-radius: 14px; } [data-layout="top"] .panel-foot .grand { background: var(--head); color: #3f5270; } [data-layout="top"] .panel-foot .grand strong { color: var(--accent-ink); }
+[data-layout="top"] :is(.list, .card, .card.flush) { border-radius: 14px; } [data-layout="top"] :is(.panel-foot, .side) .grand { background: var(--head); color: #3f5270; } [data-layout="top"] :is(.panel-foot .grand strong, .side .grand dd) { color: var(--accent-ink); }
 [data-layout="top"] .list-foot { border-radius: 0 0 14px 14px; }
 
 /* overview */
@@ -46,7 +46,7 @@
   [data-layout="top"] .page-head:has(+ .list-page) .filter-btn, [data-layout="top"] .page-head:has(+ .list-page) .filter-chips { display: none; } [data-layout="top"] .page-head:has(+ .list-page) .searchbox input { padding-right: 14px; } [data-layout="top"] .list-tools { display: none; }
 
   [data-layout="top"] .list-page { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 16px; align-items: start; }
-  [data-layout="top"] .filter-side { display: grid; gap: 12px; position: sticky; top: 116px; max-height: calc(100vh - 132px); overflow: auto; scrollbar-width: none; margin: -4px; padding: 4px 4px 20px; }
+  [data-layout="top"] .filter-side { display: grid; gap: 12px; position: sticky; top: 116px; max-height: calc(100vh - 132px); overflow: auto; scrollbar-width: none; margin: -4px; padding: 4px 4px 28px; mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
   .filter-side .filter-field { padding: 16px; border-radius: 14px; background: #fff; box-shadow: var(--soft); gap: 10px; } .filter-side .filter-label { font-size: .95rem; text-transform: none; letter-spacing: 0; color: var(--ink); }
   .filter-list button { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 28px; margin: 0 -6px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; } .filter-list button:hover { background: var(--canvas); } .filter-list span { color: var(--muted); font-variant-numeric: tabular-nums; }
   .filter-list button::before { content: ''; position: absolute; left: 6px; top: 9px; box-sizing: border-box; width: 16px; height: 16px; border: 1.5px solid #b4bfcd; border-radius: 50%; transition: border-width .18s, border-color .18s; } .filter-list [aria-pressed="true"] { font-weight: 600; } .filter-list [aria-pressed="true"]::before { border: 5px solid var(--accent); }
@@ -69,8 +69,9 @@
   [data-layout="top"] :is(.bill-sheet, .pos-cart) { border-radius: 14px; } [data-layout="top"] :is(.tile, .panel-foot .grand, .pos-cta, .who) { border-radius: 12px; } [data-layout="top"] .tile-photo { border-radius: 9px; }
   [data-layout="top"] .bill-lines { counter-reset: line; } [data-layout="top"] .bill-line { counter-increment: line; grid-template-columns: 20px 54px minmax(0, 1fr) auto minmax(100px, auto) 30px; } [data-layout="top"] .bill-line + .bill-line::after { left: 114px; } [data-layout="top"] .bill-line::before { content: counter(line); color: var(--muted); text-align: center; font-size: .9rem; } [data-layout="top"] .line-edit { grid-column: 3 / -1; }
 }
-/* laptops: the name of the goods stays on one line so that a row keeps its height */
-@media (min-width: 1101px) and (max-width: 1480px) { [data-layout="top"] .list .goods > span:last-child { max-width: 132px; overflow: hidden; } [data-layout="top"] .list .goods > span:last-child, [data-layout="top"] .list .goods small { white-space: nowrap; text-overflow: ellipsis; } [data-layout="top"] .list .paper { font-size: .93rem; } [data-layout="top"] .list :is(th, td) { padding-inline: 9px; } }
+/* laptops: tighter columns, the name of the goods may take two lines */
+@media (min-width: 1101px) and (max-width: 1480px) { [data-layout="top"] .list .goods > span:last-child { display: -webkit-box; min-width: 150px; max-width: 220px; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.35; } [data-layout="top"] .list .paper { font-size: .93rem; } [data-layout="top"] .list :is(th, td) { padding-inline: 9px; } }
+@media (min-width: 1101px) and (max-width: 1320px) { [data-layout="top"] .list .lead { min-width: 130px; } [data-layout="top"] .list .goods > span:last-child { min-width: 120px; } [data-layout="top"] .list .goods-pics .photo:nth-child(3) { display: none; } [data-layout="top"] .list :is(th, td) { padding-inline: 7px; } }
 /* tablets: no room for the filter column, so the button, the status tabs and the day groups of the other layout come back */
 @media (min-width: 821px) and (max-width: 1100px) {
   .top-bar > ul > li > :is(a, button) { padding: 0 11px; } .top-bar .icon { display: none; } .top-sell .icon { display: block; }

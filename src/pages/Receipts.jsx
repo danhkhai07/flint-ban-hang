@@ -23,7 +23,7 @@ export function ReceiptForm({ config, kind = 'collect', customerId = '', order, 
     <form id="receipt-form" className="form-grid" onSubmit={save}>
       <Field label={config.labels.customer} wide>{customerId ? <b>{customer?.name}</b> : <Combo label={config.labels.customer} value={form.customer_id} placeholder="Tìm theo tên, SĐT" onPick={(v) => set('customer_id', v)}
         options={(customers ?? []).map((c) => ({ id: c.id, label: c.name, sub: [c.phone, c.receivable > 0 && 'nợ ' + fmtMoney(c.receivable)].filter(Boolean).join(' · ') }))} />}</Field>
-      <Field label="Số tiền" hint={suggest > 0 && <button type="button" className="linkish" onClick={() => set('amount', suggest)}>{kind === 'refund' ? 'Hoàn hết' : 'Thu đủ'} {fmtMoney(suggest)}</button>}>
+      <Field label="Số tiền" hint={suggest > 0 && <button type="button" className="fill" onClick={() => set('amount', suggest)}>{kind === 'refund' ? 'Hoàn hết' : 'Thu đủ'} {fmtMoney(suggest)}</button>}>
         <MoneyInput value={form.amount} onChange={(v) => set('amount', v)} /></Field>
       <Field label="Hình thức"><select value={form.method} onChange={(e) => set('method', e.target.value)}>{config.paymentMethods.map((m) => <option key={m}>{m}</option>)}</select></Field>
       <Field label="Thời gian"><input type="datetime-local" value={form.occurred_at} onChange={(e) => set('occurred_at', e.target.value)} required /></Field>

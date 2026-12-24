@@ -8,6 +8,7 @@ import './styles.css';
 import './sales.css';
 import './pos.css';
 import './list.css';
+import './forms.css';
 import './top.css';
 import './motion.css';
 import { api, asset, can, demoRole, hooks, setDemoRole, setMe, useLocation, replaceUrl, navigateSoft, setFormats, topMenu, DOC_TYPES } from './lib.js';

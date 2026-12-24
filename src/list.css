@@ -79,5 +79,6 @@
   .l-stock .at-side::before { content: 'giá trị '; color: var(--muted); font-size: .86rem; } .l-stock .row { grid-template-areas: 'main end' 'main side'; gap: 2px 14px; }
   .l-customer .row, .l-user .row, .l-audit .row { grid-template-areas: 'main end'; } .l-price .row { grid-template-areas: 'main end' 'sub end'; gap: 0 14px; } .l-price .at-sub { padding-left: 69px !important; } .l-price .at-sub::before { content: 'giá bán '; color: var(--muted); font-size: .86rem; } .list .num-input.wide { width: 108px; }
   .l-debt .at-sub { padding-left: 55px !important; } .l-debt .age-bar { margin-top: 2px; } .l-debt .debt-summary { padding: 16px; } .debt-ages dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; } .l-debt .debt-ages .zero { display: none; }
+  .l-supplier .row, .l-wh .row { grid-template-areas: 'main end'; }
   .l-shift .at-sub { padding-left: 55px !important; } .book-about { padding: 12px 16px 0; } .book-tabs button { min-width: 146px; }
 }

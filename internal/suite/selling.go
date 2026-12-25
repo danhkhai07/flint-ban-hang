@@ -50,7 +50,7 @@ func (s *Suite) addSelling(ctx context.Context, file []byte) (err error) {
 	if err := s.addAccess(ctx, file, policy, definitions); err != nil {
 		return err
 	}
-	s.settings.Guards = append(s.settings.Guards, m.keepGroups)
+	s.settings.Guards = append(s.settings.Guards, m.keepGroups, m.Shifts.KeepCash)
 	lists := &importing.Service{Stock: s.Inventory, Sales: m.Sales, Config: s.Config}
 	sales.Routes(s.Router, m.Sales)
 	delivery.Routes(s.Router, m.Delivery)
@@ -119,6 +119,8 @@ var sellingRules = []access.Rule{
 	{Route: "PUT /api/quotes/{id}", Can: "sell", Label: "Sửa báo giá", Event: "quote.updated"},
 	{Route: "DELETE /api/quotes/{id}", Can: "sell", Label: "Xóa báo giá nháp", Event: "quote.deleted"},
 	{Route: "POST /api/quotes/{id}/send", Can: "sell", Label: "Gửi báo giá", Event: "quote.sent"},
+	{Route: "POST /api/quotes/{id}/accept", Can: "sell", Label: "Khách đồng ý báo giá", Event: "quote.accepted"},
+	{Route: "POST /api/quotes/{id}/reopen", Can: "sell", Label: "Mở lại báo giá", Event: "quote.reopened"},
 	{Route: "POST /api/quotes/{id}/reject", Can: "sell", Label: "Khách từ chối báo giá", Event: "quote.rejected"},
 	{Route: "POST /api/quotes/{id}/convert", Can: "sell", Label: "Chuyển báo giá thành đơn", Event: "order.created"},
 	{Route: "POST /api/orders", Can: "sell", Label: "Tạo đơn", Event: "order.created"},
@@ -187,6 +189,9 @@ func (m *Selling) check(ctx context.Context, a *access.Action) (err error) {
 	may := func(rule string) bool { return access.May(a.Person, rule) }
 	saves := !a.Step && (a.Method == "POST" || a.Method == "PUT")
 
+	if err := checkPaid(ctx, m.suite.DB, a); err != nil {
+		return err
+	}
 	if about(a, "documents") && a.Step && strings.HasSuffix(a.Path, "/cancel") { // the goods of an order
 		order, err := m.Sales.OrderOfIssue(ctx, a.ID)
 		if err != nil {

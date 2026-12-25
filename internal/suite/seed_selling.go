@@ -149,6 +149,8 @@ func (data *seedData) sell(ctx context.Context, m *Selling, ids map[string]strin
 			switch domain.Status(q.Status) {
 			case domain.Sent:
 				return m.Sales.SendQuote(ctx, ids[q.Key])
+			case domain.Accepted:
+				return m.Sales.AcceptQuote(ctx, ids[q.Key])
 			case domain.Rejected:
 				return m.Sales.RejectQuote(ctx, ids[q.Key], "")
 			}

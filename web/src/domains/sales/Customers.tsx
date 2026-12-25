@@ -35,17 +35,17 @@ export function CustomerForm({ customer, config, onClose, onSaved }: { customer?
     <form id="customer-form" className="form-grid" onSubmit={save}>
       <Field label="Tên"><input value={form.name} onChange={on('name')} required maxLength={200} autoFocus /></Field>
       <Field label="Điện thoại"><input value={form.phone} onChange={on('phone')} maxLength={60} inputMode="tel" /></Field>
-      <Field label="Nhóm khách" hint={(() => { const g = config.customerGroups.find((x) => x.id === form.group_id); return g?.discount ? `Tự chiết khấu ${g.discount}% khi lên đơn` : ''; })()}>
+      <Field label="Nhóm khách" hint={(() => { const g = config.customerGroups.find((x) => x.id === form.group_id); return g?.discount ? `Tự chiết khấu ${g.discount}% khi ${config.salesPages ? 'lên đơn' : 'báo giá'}` : ''; })()}>
         <select value={form.group_id} onChange={on('group_id')}><option value="">Không phân nhóm</option>{config.customerGroups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select></Field>
       <Field label="Địa chỉ"><input value={form.address} onChange={on('address')} maxLength={300} /></Field>
-      <Field label="Số ngày được nợ" hint="0 là thanh toán ngay khi giao"><input type="number" min="0" max="3650" value={form.term_days} onChange={on('term_days')} /></Field>
-      <Field label="Hạn mức nợ" hint="Bỏ trống là không giới hạn"><MoneyInput value={form.credit_limit} onChange={on('credit_limit')} /></Field>
+      {config.salesPages && <><Field label="Số ngày được nợ" hint="0 là thanh toán ngay khi giao"><input type="number" min="0" max="3650" value={form.term_days} onChange={on('term_days')} /></Field>
+      <Field label="Hạn mức nợ" hint="Bỏ trống là không giới hạn"><MoneyInput value={form.credit_limit} onChange={on('credit_limit')} /></Field></>}
       <details className="wide more-fields" open={Boolean(customer)}><summary>Thông tin thêm</summary><div className="form-grid">
       <Field label="Mã" hint={customer ? '' : 'Bỏ trống để tự sinh'}><input value={form.code} onChange={on('code')} maxLength={40} /></Field>
       <Field label="Người liên hệ"><input value={form.contact} onChange={on('contact')} maxLength={120} /></Field>
       <Field label="Email"><input type="email" value={form.email} onChange={on('email')} maxLength={160} /></Field>
       <Field label="Mã số thuế"><input value={form.tax_code} onChange={on('tax_code')} maxLength={40} /></Field>
-      <Field label="Nợ đầu kỳ" hint="Số khách đang nợ trước khi dùng phần mềm"><MoneyInput value={form.opening_receivable} onChange={on('opening_receivable')} /></Field>
+      {config.salesPages && <Field label="Nợ đầu kỳ" hint="Số khách đang nợ trước khi dùng phần mềm"><MoneyInput value={form.opening_receivable} onChange={on('opening_receivable')} /></Field>}
       <Field label="Ghi chú" wide><textarea rows={2} value={form.note} onChange={on('note')} maxLength={1000} /></Field></div></details>
       {customer && <label className="check wide"><input type="checkbox" checked={form.active} onChange={on('active')} /> Đang giao dịch</label>}
       {error && <p className="form-error wide" role="alert">{error}</p>}

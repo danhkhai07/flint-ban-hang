@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { DOC_TYPES, STATUS, statusTone, reasonLabels } from '../labels';
 import { useApi, message } from '../../../shared/api';
 import { fmtDate, fmtDateTime, fmtMoney, fmtQty, qtyStep, toLocalInput } from '../../../shared/format';
-import { navigate, replaceUrl, useLocation } from '../../../shared/router';
+import { navigate, useLocation } from '../../../shared/router';
+import { isDense } from '../../../kit/layout';
+import { Beside, useAlone, useKept, useLeave, useOpen } from '../../../kit/pane';
 import { can } from '../../../shared/session';
 import { Icon } from '../../../kit/icons';
 import { Link } from '../../../shared/router';
@@ -100,14 +102,14 @@ export function DocumentDetail({ id, config, onClose, onChanged, toast }: PagePr
   </Modal>;
 }
 
-export function DocumentList({ type, config, toast }: PageProps & { type: DocumentType }) {
-  const t = DOC_TYPES[type];
-  const loc = useLocation();
-  const openId = new URLSearchParams(loc.split('?')[1]).get('open');
+export function DocumentList(props: PageProps & { type: DocumentType }) {
+  const alone = useAlone(); const leave = useLeave();
+  return alone ? <Beside><DocumentDetail key={alone} id={alone} {...props} onChanged={() => {}} onClose={() => leave(DOC_TYPES[props.type].path)} /></Beside> : <DocumentTable {...props} />;
+}
+function DocumentTable({ type, config, toast }: PageProps & { type: DocumentType }) {
+  const t = DOC_TYPES[type]; const open = useOpen(t.path);
   const [q, setQ] = useState('');
   const [f, setF] = useState({ status: '', time: null as DateRange | null, warehouse: '', supplier: '', reason: '' });
-  const [open, setOpen] = useState(openId);
-  useEffect(() => setOpen(openId), [openId]);
   const { data: warehouses } = useApi(warehouseList);
   const { data: suppliers } = useApi(hasMoney(type) ? supplierList : null);
   const [from, to] = dateRange(f.time);
@@ -123,9 +125,13 @@ export function DocumentList({ type, config, toast }: PageProps & { type: Docume
   const done = (data ?? []).filter((d) => d.status === 'completed'); const sum = (list: DocumentRow[], k: 'total' | 'paid' = 'total') => list.reduce((s, d) => s + d[k], 0); const owed = sum(done) - sum(done, 'paid');
   return <>
     <PageHead title={t.short}><Link className="button primary" to={t.path + '/moi'}>Tạo {t.label.toLowerCase()}</Link></PageHead>
-    <List name="l-doc" rows={data} error={error} onOpen={(d) => setOpen(d.id)}
+    <List name="l-doc" rows={data} error={error} onOpen={(d) => open.open(d.id)} pick={open}
       search={{ q, onQ: setQ, placeholder: 'Tìm số phiếu, ghi chú' + (hasMoney(type) ? ', nhà cung cấp' : ''), values: f, onChange: setF, fields }}
       group={byDay((list: DocumentRow[]) => { const live = list.filter((d) => d.status === 'completed'); return live.length && seesWorth(type) ? fmtMoney(sum(live)) : ''; })}
+      mini={(d) => ({ title: partyText(d, reasons), value: seesWorth(type) ? fmtMoney(d.total) : '', sub: `${d.number}, ${d.line_count} mặt hàng`, note: STATUS[d.status], tone: d.status === 'draft' ? 'wait' : '' })}
+      dense={{ about: (d) => d.number, tools: [{ label: 'Sửa', keys: 'F2', run: (d) => navigate(`${t.path}/${d.id}/sua`), off: (d) => d.status !== 'draft' }], columns: [{ key: 'day', title: 'Ngày', width: 84, mid: true, value: (d) => fmtDate(d.occurred_at) }, { key: 'number', title: 'Số phiếu', width: 90, value: (d) => d.number }, { key: 'who', title: type === 'transfer' ? 'Từ kho, đến kho' : type === 'issue' ? 'Lý do' : type === 'count' ? config.labels.warehouse : config.labels.supplier, width: 260, value: (d) => partyText(d, reasons) },
+        type !== 'transfer' && type !== 'count' && { key: 'wh', title: config.labels.warehouse, width: 150, value: (d) => d.warehouse_name }, { key: 'ref', title: 'Chứng từ gốc', width: 110, value: (d) => d.ref }, { key: 'note', title: 'Ghi chú', value: (d) => d.note }, { key: 'lines', title: 'Mặt hàng', width: 74, as: 'qty', value: (d) => d.line_count }, { key: 'qty', title: 'Số lượng', width: 80, as: 'qty', sum: true, value: (d) => d.total_qty },
+        seesWorth(type) && { key: 'total', title: type === 'count' ? 'Giá trị lệch' : 'Giá trị', width: 120, as: 'money', sum: true, value: (d) => d.total }, type === 'receipt' && { key: 'paid', title: 'Đã trả', width: 110, as: 'money', sum: true, value: (d) => d.paid }, { key: 'state', title: 'Trạng thái', width: 100, value: (d) => STATUS[d.status] }] }}
       columns={[
         { key: 'who', title: type === 'transfer' ? 'Từ kho, đến kho' : type === 'issue' ? 'Lý do' : type === 'count' ? config.labels.warehouse : config.labels.supplier, at: 'main', cell: (d) => <Lead title={partyText(d, reasons)} sub={under(d.number, d.note)} /> },
         type !== 'transfer' && type !== 'count' && { key: 'wh', title: config.labels.warehouse, cell: (d) => <span className="quiet">{d.warehouse_name}</span> },
@@ -136,8 +142,7 @@ export function DocumentList({ type, config, toast }: PageProps & { type: Docume
       ]}
       foot={data && [`${data.length.toLocaleString('vi-VN')} phiếu`, type === 'receipt' && owed > 0 && ['Chưa trả khi nhập', fmtMoney(owed)], seesWorth(type) && ['Đã hoàn thành', fmtMoney(sum(done))]]}
       none={{ icon: 'doc', title: `Chưa có ${t.label.toLowerCase()} nào`, note: 'Tồn kho cập nhật ngay khi phiếu được hoàn thành.', action: <Link className="button primary" to={t.path + '/moi'}>Tạo {t.label.toLowerCase()}</Link> }} />
-    {open && <DocumentDetail id={open} config={config} toast={toast} onChanged={reload}
-      onClose={() => { setOpen(null); if (openId) replaceUrl(t.path); }} />}
+    {open.id && <Beside><DocumentDetail key={open.id} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} /></Beside>}
   </>;
 }
 
@@ -151,21 +156,22 @@ export function DocumentForm({ type, id, config, toast }: PageProps & { type: Do
   const [doc, setDoc] = useState<FormDoc | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const active = (warehouses ?? []).filter((w) => w.active);
+  const active = (warehouses ?? []).filter((w) => w.active); const loc = useLocation(); const leave = useLeave(); const held = useKept(doc);
 
   useEffect(() => {
+    if (doc) return; const typed = held.take(); if (typed) { setDoc(typed); return; }
     if (id && existing) {
-      setDoc({ ...existing, to_warehouse_id: existing.to_warehouse_id ?? '', supplier_id: existing.supplier_id ?? '', occurred_at: toLocalInput(existing.occurred_at),
-        lines: existing.lines.map((l) => ({ item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, image: l.image, stock: l.stock, qty: l.qty, unit_cost: l.unit_cost, actual_qty: l.actual_qty, cost: l.current_cost })) });
-    } else if (!id && warehouses && !doc) {
-      const fromQuery = new URLSearchParams(window.location.search);
-      setDoc({ warehouse_id: active[0]?.id ?? '', to_warehouse_id: active[1]?.id ?? '', supplier_id: fromQuery.get('supplier') ?? '',
-        reason: config.issueReasons[0]?.id ?? '', note: '', ref: '', discount: 0, paid: 0, occurred_at: toLocalInput(), lines: [] });
+      setDoc(held.clean({ ...existing, to_warehouse_id: existing.to_warehouse_id ?? '', supplier_id: existing.supplier_id ?? '', occurred_at: toLocalInput(existing.occurred_at),
+        lines: existing.lines.map((l) => ({ item_id: l.item_id, code: l.code, name: l.name, unit: l.unit, image: l.image, stock: l.stock, qty: l.qty, unit_cost: l.unit_cost, actual_qty: l.actual_qty, cost: l.current_cost })) }));
+    } else if (!id && warehouses) {
+      const fromQuery = new URLSearchParams(loc.split('?')[1]);
+      setDoc(held.clean({ warehouse_id: active[0]?.id ?? '', to_warehouse_id: active[1]?.id ?? '', supplier_id: fromQuery.get('supplier') ?? '',
+        reason: config.issueReasons[0]?.id ?? '', note: '', ref: '', discount: 0, paid: 0, occurred_at: toLocalInput(), lines: [] }));
     }
   }, [existing, warehouses]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'F3') { e.preventDefault(); document.getElementById('item-picker')?.focus(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'F3') { e.preventDefault(); [...document.querySelectorAll<HTMLElement>('#item-picker')].find((x) => x.offsetParent)?.focus(); } };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
 
@@ -188,13 +194,13 @@ export function DocumentForm({ type, id, config, toast }: PageProps & { type: Do
       const out = await saveDocument(id, { type, warehouse_id, to_warehouse_id, supplier_id, reason, note, ref, discount, paid, complete, occurred_at: new Date(doc.occurred_at).toISOString(),
         lines: doc.lines.map(({ item_id, qty, unit_cost, actual_qty }) => ({ item_id, qty, unit_cost, actual_qty })) });
       toast(complete ? `${out.number} đã hoàn thành, tồn kho đã cập nhật.` : `Đã lưu tạm ${out.number}.`);
-      navigate(t.path + '?open=' + out.id);
+      leave(t.path + '?open=' + out.id);
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
 
   return <>
     <PageHead title={(id ? 'Sửa ' : '') + t.label + (doc.number ? ' ' + doc.number : '')}>
-      <Link className="button" to={t.path}>Quay lại</Link>
+      {!isDense() && <Link className="button" to={t.path}>Quay lại</Link>}
     </PageHead>
     <div className="doc-form">
       <div className="form-main">

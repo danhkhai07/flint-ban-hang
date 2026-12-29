@@ -1,5 +1,5 @@
 import { api, save, withParams, type Query } from '../../shared/api';
-import type { CustomerDetail, CustomerInput, CustomerRow, DeliverInput, DocInput, DocList, DocView, IDReply, ReceiptInput, ReceiptList, ReceiptRow, ReturnInput, ReturnList, ReturnView, SalesOverview, Sellable, DoneReply } from '../../shared/types.gen';
+import type { CustomerDetail, CustomerInput, CustomerRow, DeliverInput, DocInput, DocList, DocView, IDReply, LineList, ReceiptInput, ReceiptList, ReceiptRow, ReturnInput, ReturnList, ReturnView, SalesOverview, Sellable, DoneReply } from '../../shared/types.gen';
 import type { DocKind } from './labels';
 
 type Params = Record<string, string | number | undefined | null | false>;
@@ -11,6 +11,8 @@ export const customer = (id: string): Query<CustomerDetail> => '/api/customers/'
 export const saveCustomer = (id: string | undefined, data: CustomerInput) => save<IDReply>('/api/customers', id, data);
 
 export const docs = (kind: DocKind, params: Params) => withParams<DocList>(`/api/${kind}s`, params);
+/** The same list, one row for each kind of goods. */
+export const docLines = (kind: DocKind, params: Params) => withParams<LineList>(`/api/${kind}-lines`, params);
 export const doc = (kind: DocKind, id: string): Query<DocView> => `/api/${kind}s/${id}`;
 export const order = (id: string) => doc('order', id);
 /** The key makes a till that lost its connection save the bill once. */

@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SHIP, SHIP_ACTION, SHIP_TONES } from './labels';
 import { useApi, message } from '../../shared/api';
-import { fmtDateTime, fmtMoney } from '../../shared/format';
-import { navigate, useLocation } from '../../shared/router';
+import { fmtDate, fmtDateTime, fmtMoney } from '../../shared/format';
+import { layoutNow } from '../../kit/layout';
+import { Beside, useAlone, useLeave, useOpen } from '../../kit/pane';
 import { can } from '../../shared/session';
 import { Link } from '../../shared/router';
 import { PageHead, Modal, Field, Menu, MoneyInput, useForm } from '../../kit/ui';
 import { List, Lead, State, Money, byDay, under, Info } from '../../kit/list';
 import type { DateRange } from '../../kit/filters';
 import type { PageProps } from '../../kit/ui';
-import { dateRange } from '../../kit/filters';
+import { dateRange, ymd } from '../../kit/filters';
 import type { App, DeliveryStatus, DocView, Shipment } from '../../shared/types.gen';
 import type { FormEvent, ReactNode } from 'react';
 import { moveShipment, saveShipment, shipment as shipmentView, shipments, takeCOD } from './api';
-import { customers as customerList } from '../sales/api';
+import { customers as customerList, docs } from '../sales/api';
 
 // Create (for an order) or edit a shipment.
 interface ShipFields { recipient: string; phone: string; address: string; carrier: string; tracking: string; packages: number | string; cost: number; cod: number; note: string }
@@ -61,17 +62,29 @@ function ShipmentDetail({ id, config, onClose, onChanged, toast }: PageProps & {
   {step && <Step title={`${SHIP_ACTION[step]}: ${h.number}`} label={SHIP_ACTION[step]} hint={step === 'returned' ? 'Hàng được nhập lại kho và một phiếu trả hàng được lập cho đơn này.' : step === 'cancelled' ? 'Đơn hàng và phiếu xuất vẫn giữ nguyên.' : ''} onClose={() => setSub('')} onSave={(note) => move(step, note)}><Field label="Ghi chú"><input name="answer" maxLength={300} placeholder="Không bắt buộc" /></Field></Step>}</>;
 }
 
-export default function Shipments({ config, toast }: PageProps) {
-  const openId = new URLSearchParams(useLocation().split('?')[1]).get('open'); const [open, setOpen] = useState(openId); useEffect(() => setOpen(openId), [openId]);
+// Orders that should have left the warehouse by now have no shipment yet, so this page would not show them.
+function LateOrders() {
+  const { data } = useApi(docs('order', { stage: 'open', limit: 500 })); const today = ymd(new Date()); const n = data?.rows.filter((d) => d.expected_at && d.expected_at < today).length ?? 0;
+  return n > 0 && <Link className="late-note" to="/don-hang?stage=open"><b>{n} đơn trễ hẹn giao</b>, chưa xuất kho. Xem đơn</Link>;
+}
+export default function Shipments(props: PageProps) {
+  const alone = useAlone(); const leave = useLeave();
+  return alone ? <Beside><ShipmentDetail key={alone} id={alone} {...props} onChanged={() => {}} onClose={() => leave('/giao-hang')} /></Beside> : <ShipmentTable {...props} />;
+}
+function ShipmentTable({ config, toast }: PageProps) {
+  const open = useOpen('/giao-hang');
   const [q, setQ] = useState(''); const [state, setState] = useState(''); const [f, setF] = useState({ time: null as DateRange | null, carrier: '', cod: '', customer: '' });
   const { data: customers } = useApi(customerList); const [from, to] = dateRange(f.time);
   const { data, error, reload } = useApi(shipments({ q, state, from, to, carrier: f.carrier, cod: f.cod, customer: f.customer })); const n: Record<string, number> = data?.states ?? {};
   return <>
     <PageHead title={config.labels.shipment}>{can('sell') && <Link className="button primary" to="/pos">Bán giao hàng</Link>}</PageHead>
-    <List name="l-ship" rows={data?.rows} error={error} onOpen={(h) => setOpen(h.id)} group={byDay()}
+    <List name="l-ship" rows={data?.rows} error={error} onOpen={(h) => open.open(h.id)} pick={open} head={!['side', 'top'].includes(layoutNow()) && <LateOrders />} group={byDay()}
       tabs={{ label: 'Trạng thái', value: state, onChange: setState, tabs: [['', 'Tất cả', n.all], ['open', 'Đang xử lý', (n.pending ?? 0) + (n.handed ?? 0) + (n.shipping ?? 0)], ['delivered', 'Đã giao', n.delivered ?? 0], ['failed', 'Thất bại', n.failed ?? 0], ['returned', 'Đã hoàn về', n.returned ?? 0], ['cancelled', 'Đã hủy', n.cancelled ?? 0]] }}
       search={{ q, onQ: setQ, placeholder: 'Tìm vận đơn, người nhận, SĐT', values: f, onChange: setF, fields: [{ key: 'time', label: 'Thời gian', type: 'daterange' }, { key: 'cod', label: 'Tiền thu hộ', type: 'segmented', options: [['pending', 'Đã giao, chờ nhận tiền'], ['done', 'Đã nhận tiền']] },
       { key: 'carrier', label: 'Đơn vị giao', type: 'select', options: config.carriers.map((c) => [c, c]) }, { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) }] }}
+      mini={(h) => ({ title: h.recipient, value: h.cod ? fmtMoney(h.cod) : '', sub: `${h.number}, ${h.address}`, note: SHIP[h.status], tone: h.status === 'failed' ? 'late' : ['pending', 'handed', 'shipping'].includes(h.status) ? 'wait' : '' })}
+      dense={{ about: (h) => h.number, columns: [{ key: 'day', title: 'Ngày', width: 88, mid: true, value: (h) => fmtDate(h.occurred_at) }, { key: 'number', title: 'Vận đơn', width: 90, value: (h) => h.number }, { key: 'order', title: 'Đơn hàng', width: 90, value: (h) => h.order_number }, { key: 'who', title: 'Người nhận', width: 180, value: (h) => h.recipient }, { key: 'phone', title: 'Điện thoại', width: 110, value: (h) => h.phone }, { key: 'address', title: 'Địa chỉ', value: (h) => h.address },
+        { key: 'by', title: 'Đơn vị giao', width: 120, value: (h) => h.carrier }, { key: 'code', title: 'Mã vận đơn', width: 110, value: (h) => h.tracking }, { key: 'cost', title: 'Phí giao', width: 84, as: 'money', sum: true, value: (h) => h.cost }, { key: 'cod', title: 'Thu hộ', width: 100, as: 'money', sum: true, value: (h) => h.cod }, { key: 'wait', title: 'Chờ nhận', width: 100, as: 'money', sum: true, value: (h) => h.cod_pending }, { key: 'state', title: 'Trạng thái', width: 110, value: (h) => SHIP[h.status], tone: (h) => h.status === 'failed' && 'late' }] }}
       columns={[
         { key: 'who', title: 'Người nhận', at: 'main', cell: (h) => <Lead title={h.recipient} sub={under(h.number, `đơn ${h.order_number}`)} /> },
         { key: 'where', title: 'Địa chỉ', at: 'sub', width: '30%', cell: (h) => <span className="two">{h.address}</span> },
@@ -81,6 +94,6 @@ export default function Shipments({ config, toast }: PageProps) {
       ]}
       foot={data && [`${data.count} vận đơn`, data.cost > 0 && ['Phí giao đã trả', fmtMoney(data.cost)], data.cod_pending > 0 && ['Tiền thu hộ chờ nhận', fmtMoney(data.cod_pending)]]}
       none={{ title: 'Chưa có vận đơn nào', note: 'Chọn Giao hàng khi bán tại quầy, hoặc tạo vận đơn từ một đơn hàng.', action: can('sell') && <Link className="button primary" to="/pos">Bán giao hàng</Link> }} />
-    {open && <ShipmentDetail key={open} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/giao-hang'); }} />}
+    {open.id && <Beside><ShipmentDetail key={open.id} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} /></Beside>}
   </>;
 }

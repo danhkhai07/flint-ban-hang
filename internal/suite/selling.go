@@ -97,7 +97,7 @@ var sellingSettings = []settings.Definition{
 	{Key: "creditLimit", Name: "Hạn mức nợ", Check: settings.OneOf("warn", "block", "off")},
 	{Key: "showProfit", Name: "Hiện lãi gộp", Check: settings.Flag},
 	{Key: "warehousePages", Name: "Trang kho", Check: settings.Flag},
-	{Key: "layout", Name: "Vị trí menu", Check: settings.OneOf("side", "top")},
+	{Key: "layout", Name: "Bố cục", Check: settings.OneOf(config.Layouts...)},
 	{Key: "shifts", Name: "Ca thu ngân", Check: settings.OneOf("off", "optional", "required")},
 }
 
@@ -112,7 +112,7 @@ var sellingRules = []access.Rule{
 	{Route: "GET /api/price-books /api/sales/stock", Can: pages},
 	{Route: "GET /api/sales/overview /api/orders.csv /api/debts.csv /api/shifts", Can: "reports"},
 	{Route: "GET /api/customers /api/customers/{id} /api/receipts /api/receipts/{id}", Can: "sell|money|reports"},
-	{Route: "GET /api/orders /api/orders/{id} /api/quotes /api/quotes/{id} /api/returns /api/returns/{id} /api/shipments /api/shipments/{id}", Can: "sell|money|stock|reports"},
+	{Route: "GET /api/orders /api/orders/{id} /api/order-lines /api/quotes /api/quotes/{id} /api/quote-lines /api/returns /api/returns/{id} /api/shipments /api/shipments/{id}", Can: "sell|money|stock|reports"},
 	{Route: "GET /api/shift", Can: "sell|money"},
 
 	{Route: "POST /api/quotes", Can: "sell", Label: "Tạo báo giá", Event: "quote.created"},

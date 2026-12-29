@@ -10,12 +10,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"flintsoftware.vn/flint-ban-hang/internal/platform/config"
 )
 
 func main() {
-	layout, accent := flag.String("layout", "", "side or top"), flag.String("accent", "", "another colour than in config.json")
+	layout, accent := flag.String("layout", "", strings.Join(config.Layouts, ", ")), flag.String("accent", "", "another colour than in config.json")
 	flag.Parse()
 	if flag.NArg() != 2 {
 		fmt.Fprintln(os.Stderr, "usage: demosite [-layout top] [-accent #0a66d8] <folder with config.json> <built pages>")
@@ -81,6 +83,9 @@ func change(raw []byte, layout, accent string) ([]byte, error) {
 		return nil, err
 	}
 	if layout != "" {
+		if !slices.Contains(config.Layouts, layout) {
+			return nil, fmt.Errorf("layout %q is none of %s", layout, strings.Join(config.Layouts, ", "))
+		}
 		file["layout"] = layout
 	}
 	if brand, ok := file["brand"].(map[string]any); ok && accent != "" {

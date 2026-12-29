@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ORDER_STAGES, QUOTE_STAGES, TONES } from './labels';
-import { useApi, message } from '../../shared/api';
+import { useApi, message, read } from '../../shared/api';
 import { fmtDate, fmtDay, fmtMoney, normalize } from '../../shared/format';
-import { navigate, useLocation } from '../../shared/router';
+import { navigate } from '../../shared/router';
+import { isDense } from '../../kit/layout';
+import { Beside, editOver, useAlone, useLeave, useOpen } from '../../kit/pane';
 import { can } from '../../shared/session';
 import { Link } from '../../shared/router';
 import { PageHead, Modal, Field, Empty, MoneyInput, Meter, Tabs, useForm } from '../../kit/ui';
-import { List, Person, State, Money, Entry, Info, ago } from '../../kit/list';
+import { List, Person, State, Money, Entry, Info, ago, faceOf } from '../../kit/list';
 import { ReceiptForm } from './Receipts';
 import Import from '../importing/Import';
 import type { DateRange } from '../../kit/filters';
@@ -88,14 +90,21 @@ export function CustomerDetail({ id, config, onClose, onEdit, onChanged, toast }
 }
 
 const owes = (c: CustomerRow, how: string) => ({ yes: c.receivable > 0, late: c.overdue > 0, over: c.credit_limit > 0 && c.receivable > c.credit_limit, credit: c.credit + c.deposits > 0, no: c.receivable === 0 })[how];
-export default function Customers({ config, toast }: PageProps) {
+/** The cells that can be changed in the dense table: what the form of a customer also changes, without the money. */
+const CELLS = ['phone', 'contact', 'email', 'tax_code', 'address', 'note'];
+function AloneCustomer({ id, config, toast }: PageProps & { id: string }) {
+  const leave = useLeave(); const [editing, setEditing] = useState<CustomerRow | null>(null); const [version, setVersion] = useState(0);
+  return <Beside><CustomerDetail key={version} id={id} config={config} toast={toast} onClose={() => leave('/khach-hang')} onEdit={setEditing} />
+    {editing && <CustomerForm customer={editing} config={config} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion(version + 1); toast(`Đã lưu ${config.labels.customer.toLowerCase()}.`); }} />}</Beside>;
+}
+export default function Customers(props: PageProps) { const alone = useAlone(); return alone ? <AloneCustomer key={alone} id={alone} {...props} /> : <CustomerTable {...props} />; }
+function CustomerTable({ config, toast }: PageProps) {
   const [shown, setShown] = useState(200);
-  const openId = new URLSearchParams(useLocation().split('?')[1]).get('open');
+  const open = useOpen('/khach-hang'); const [version, setVersion] = useState(0);
   const { data, error, reload } = useApi(customers);
   const [q, setQ] = useState('');
   const [f, setF] = useState({ group: '', debt: '', activity: null as DateRange | null, area: '', active: '' });
-  const [editing, setEditing] = useState<CustomerRow | 'new' | null>(null); const [viewing, setViewing] = useState(openId); const [importing, setImporting] = useState(false);
-  useEffect(() => setViewing(openId), [openId]);
+  const [editing, setEditing] = useState<CustomerRow | 'new' | null>(null); const [importing, setImporting] = useState(false);
   const [from, to] = dateRange(f.activity);
   const label = config.labels.customer.toLowerCase();
   const district = (c: CustomerRow) => (c.address.split(',')[0] ?? '').trim();
@@ -106,7 +115,7 @@ export default function Customers({ config, toast }: PageProps) {
   return <>
     <PageHead title={config.labels.customer}>{can('customers') && <button className="button" onClick={() => setImporting(true)}>Nhập từ Excel</button>}
       {can('sell') && <button className="button primary" onClick={() => setEditing('new')}>Thêm {label}</button>}</PageHead>
-    <List name="l-customer" rows={data && rows.slice(0, shown)} error={error} onOpen={(c) => setViewing(c.id)} count={rows.length} onMore={() => setShown(shown + 300)}
+    <List name="l-customer" rows={data && (isDense() ? rows : rows.slice(0, shown))} error={error} onOpen={(c) => open.open(c.id)} pick={open} count={rows.length} onMore={() => setShown(shown + 300)}
       search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã, MST', values: f, onChange: setF, fields: [
       { key: 'group', label: 'Nhóm khách', type: 'select', options: config.customerGroups.map((g) => [g.id, g.label]) },
       { key: 'debt', label: 'Công nợ', type: 'segmented', options: [['yes', 'Còn nợ'], ['late', 'Quá hạn'], ['over', 'Vượt hạn mức'], ['credit', 'Trả trước'], ['no', 'Hết nợ']] },
@@ -114,6 +123,13 @@ export default function Customers({ config, toast }: PageProps) {
       { key: 'area', label: 'Khu vực', type: 'select', options: [...new Set((data ?? []).map(district).filter(Boolean))].sort().map((a) => [a, a]) },
       { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang giao dịch'], ['false', 'Ngừng']] },
     ] }}
+      mini={(c) => ({ image: <i className="face" aria-hidden="true">{faceOf(c.name)}</i>, title: c.name, sub: c.phone || c.code, value: c.receivable > 0 ? fmtMoney(c.receivable) : '', note: c.overdue > 0 ? 'quá hạn' : c.receivable < 0 ? 'trả trước' : c.receivable > 0 ? 'đang nợ' : ago(c.last_activity) || 'chưa mua', tone: c.overdue > 0 ? 'late' : '' })}
+      dense={{ about: (c) => c.name, may: (_, key) => can('sell') && CELLS.includes(key),
+        save: async (cells) => { try { for (const id of new Set(cells.map((x) => x.row.id))) { const { code, name, contact, phone, email, tax_code, address, group_id, note, opening_receivable, credit_limit, term_days, active } = await read(customerView(id)); await saveCustomer(id, { code, name, contact, phone, email, tax_code, address, group_id, note, opening_receivable, credit_limit, term_days, active, ...Object.fromEntries(cells.filter((x) => x.row.id === id).map((x) => [x.key, x.text])) }); } } finally { reload(); } },
+        tools: [can('sell') && { label: 'Sửa', keys: 'F2', run: (c) => setEditing(c) }, can('sell') && { label: 'Tạo đơn', keys: 'F9', run: (c) => navigate('/don-hang/moi?customer=' + c.id) }],
+        columns: [{ key: 'code', title: 'Mã', width: 78, value: (c) => c.code }, { key: 'name', title: `Tên ${label}`, width: 230, value: (c) => c.name }, { key: 'phone', title: 'Điện thoại', width: 110, value: (c) => c.phone }, { key: 'address', title: 'Địa chỉ', value: (c) => c.address }, { key: 'group', title: 'Nhóm', width: 116, value: (c) => c.group },
+          { key: 'count', title: 'Số đơn', width: 60, as: 'qty', sum: true, value: (c) => c.order_count }, { key: 'billed', title: 'Đã mua', width: 104, as: 'money', sum: true, value: (c) => c.billed }, { key: 'debt', title: 'Đang nợ', width: 100, as: 'money', sum: true, value: (c) => c.receivable }, { key: 'overdue', title: 'Quá hạn', width: 100, as: 'money', sum: true, value: (c) => c.overdue, tone: (c) => c.overdue > 0 && 'late' },
+          { key: 'days', title: 'Trễ (ngày)', width: 86, as: 'qty', value: (c) => c.late_days }, { key: 'limit', title: 'Hạn mức nợ', width: 98, as: 'money', value: (c) => c.credit_limit }, { key: 'last', title: 'Mua gần nhất', width: 106, mid: true, value: (c) => fmtDate(c.last_activity) }, { key: 'contact', title: 'Người liên hệ', width: 140, extra: true, value: (c) => c.contact }, { key: 'email', title: 'Email', width: 170, extra: true, value: (c) => c.email }, { key: 'tax_code', title: 'Mã số thuế', width: 104, extra: true, value: (c) => c.tax_code }, { key: 'note', title: 'Ghi chú', width: 180, extra: true, value: (c) => c.note }] }}
       columns={[
         { key: 'who', title: config.labels.customer, at: 'main', cell: (c) => <Person name={c.name} sub={c.phone || c.code} tag={!c.active ? <State>Ngừng</State> : c.credit_limit > 0 && c.receivable > c.credit_limit && <State tone="red">Vượt hạn mức</State>} /> },
         { key: 'group', title: 'Nhóm', cell: (c) => <span className="quiet">{c.group}</span> },
@@ -123,8 +139,8 @@ export default function Customers({ config, toast }: PageProps) {
       ]}
       foot={[`${rows.length.toLocaleString('vi-VN')} ${label}`, ['Đang nợ', fmtMoney(rows.reduce((s, c) => s + Math.max(0, c.receivable), 0))]]}
       none={{ icon: 'users', title: `Chưa có ${label} nào`, note: 'Thêm từng khách hoặc nhập danh sách đang có trong Excel.', action: can('customers') && <button className="button" onClick={() => setImporting(true)}>Nhập từ Excel</button> }} />
-    {viewing && <CustomerDetail id={viewing} config={config} toast={toast} onChanged={reload} onClose={() => { setViewing(null); if (openId) navigate('/khach-hang'); }} onEdit={(c) => { setViewing(null); setEditing(c); }} />}
+    {open.id && <Beside><CustomerDetail key={open.id + version} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} onEdit={editOver(open, setEditing)} /></Beside>}
     {importing && <Import kind="customers" config={config} onClose={() => setImporting(false)} onDone={(text) => { setImporting(false); reload(); toast(text); }} />}
-    {editing && <CustomerForm customer={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); toast(`Đã lưu ${label}.`); }} />}
+    {editing && <CustomerForm customer={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion(version + 1); reload(); toast(`Đã lưu ${label}.`); }} />}
   </>;
 }

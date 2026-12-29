@@ -77,7 +77,8 @@ type Reports interface {
 	DocPeeks(ctx context.Context, ids []string) (map[string][]ItemPeek, error)
 	ReturnPeeks(ctx context.Context, ids []string) (map[string][]ItemPeek, error)
 	LinesOf(ctx context.Context, d *domain.Doc) ([]StoredLine, error)
-	SearchTexts(ctx context.Context) (map[string]string, error) // by customer: name, code and phone
+	LinesIn(ctx context.Context, ids []string) (map[string][]StoredLine, error) // of many documents, without cost and stock
+	SearchTexts(ctx context.Context) (map[string]string, error)                 // by customer: name, code and phone
 
 	ReturnHeads(ctx context.Context, id string, f ReturnFilter) ([]ReturnHead, error)
 	ReturnLines(ctx context.Context, returnID string) ([]ReturnLineView, error)

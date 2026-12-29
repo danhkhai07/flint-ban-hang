@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/url"
 	"strconv"
+	"strings"
 
 	stock "flintsoftware.vn/flint-ban-hang/internal/inventory/app"
 	"flintsoftware.vn/flint-ban-hang/internal/platform/config"
@@ -97,6 +98,9 @@ func Routes(r *router.Router, s *app.Service) {
 		get(k.path, func(ctx context.Context, q *router.Request) (any, error) {
 			return s.Docs(ctx, k.kind, docFilter(q.Query))
 		})
+		get(strings.TrimSuffix(k.path, "s")+"-lines", func(ctx context.Context, q *router.Request) (any, error) {
+			return s.DocLines(ctx, k.kind, docFilter(q.Query))
+		})
 		get(k.path+"/{id}", func(ctx context.Context, q *router.Request) (any, error) { return k.view(ctx, q.Param("id")) })
 		r.Handle("POST "+k.path, router.Create(func(ctx context.Context, in app.DocInput) (string, error) { return k.save(ctx, "", in) }, k.view))
 		r.Handle("PUT "+k.path+"/{id}", router.Change(func(ctx context.Context, id string, in app.DocInput) error { _, err := k.save(ctx, id, in); return err }, k.view))
@@ -126,6 +130,6 @@ func Routes(r *router.Router, s *app.Service) {
 	r.Handle("POST /api/orders/{id}/pick", router.Change(s.PickOrder, order))
 }
 
-var Types = []any{app.CustomerInput{}, app.CustomerRow{}, app.CustomerDetail{}, app.DocInput{}, app.DocList{}, app.DocView{}, app.DeliverInput{}, app.ReasonInput{}, app.PickInput{},
+var Types = []any{app.CustomerInput{}, app.CustomerRow{}, app.CustomerDetail{}, app.DocInput{}, app.DocList{}, app.LineList{}, app.DocView{}, app.DeliverInput{}, app.ReasonInput{}, app.PickInput{},
 	app.ReturnInput{}, app.ReturnList{}, app.ReturnView{}, app.ReceiptInput{}, app.ReceiptList{}, app.Sellable{}, app.ItemDetail{}, app.DocumentView{}, app.Overview{}}
 var Unions = []any{domain.Stages, domain.Payments}

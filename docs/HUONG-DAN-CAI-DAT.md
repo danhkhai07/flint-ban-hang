@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt và vận hành
 
-Dùng cho mọi module Flint: Kho, Bán hàng, CRM, Gara. Các ví dụ lấy module `kho`; module khác thì thay tên (`ban-hang`, `crm`, `gara`).
+Dùng cho mọi module Flint: Kho, Bán hàng, CRM, Gara, Nhân sự. Các ví dụ lấy module `kho`; module khác thì thay tên (`ban-hang`, `crm`, `gara`, `nhan-su`).
 
 Mỗi module là một gói `flint-<module>-<phiên bản>-linux-amd64.tar.gz`. Trong gói có sẵn chương trình và giao diện, máy chủ không cần cài Go hay Node.
 

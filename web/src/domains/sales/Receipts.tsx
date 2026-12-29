@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApi, message } from '../../shared/api';
 import { fmtDate, fmtDateTime, fmtMoney, moneyWords, toLocalInput } from '../../shared/format';
-import { navigate, useLocation } from '../../shared/router';
+import { Beside, useAlone, useLeave, useOpen } from '../../kit/pane';
 import { Link } from '../../shared/router';
 import { PageHead, Modal, Field, MoneyInput, Combo, useForm } from '../../kit/ui';
 import { List, Lead, State, Money, Info, byDay, clock, under, more } from '../../kit/list';
@@ -77,11 +77,14 @@ function ReceiptDetail({ id, config, onClose, onChanged, toast }: PageProps & { 
   </Modal>;
 }
 
-export default function Receipts({ config, toast }: PageProps) {
-  const openId = new URLSearchParams(useLocation().split('?')[1]).get('open');
+export default function Receipts(props: PageProps) {
+  const alone = useAlone(); const leave = useLeave();
+  return alone ? <Beside><ReceiptDetail key={alone} id={alone} {...props} onChanged={() => {}} onClose={() => leave('/thu-tien')} /></Beside> : <ReceiptTable {...props} />;
+}
+function ReceiptTable({ config, toast }: PageProps) {
+  const open = useOpen('/thu-tien');
   const [q, setQ] = useState(''); const [f, setF] = useState({ time: null as DateRange | null, kind: '', method: '', status: '', customer: '' });
-  const [open, setOpen] = useState(openId); const [adding, setAdding] = useState(false);
-  useEffect(() => setOpen(openId), [openId]);
+  const [adding, setAdding] = useState(false);
   const { data: customers } = useApi(customerList);
   const [from, to] = dateRange(f.time);
   const params = { q, from, to, kind: f.kind, method: f.method, status: f.status, customer: f.customer };
@@ -90,7 +93,7 @@ export default function Receipts({ config, toast }: PageProps) {
   return <>
     <PageHead title="Thu tiền và công nợ">
       <button className="button primary" onClick={() => setAdding(true)}>Thu tiền khách</button></PageHead>
-    <List name="l-receipt" rows={data?.rows.map((r) => ({ ...r, dim: r.cancelled }))} error={error} onOpen={(r) => setOpen(r.id)} count={data?.count} onMore={() => setLimit(limit + 200)}
+    <List name="l-receipt" rows={data?.rows.map((r) => ({ ...r, dim: r.cancelled }))} error={error} onOpen={(r) => open.open(r.id)} pick={open} count={data?.count} onMore={() => setLimit(limit + 200)}
       group={byDay((list: ReceiptRow[]) => { const n = list.reduce((s, r) => r.cancelled ? s : s + (r.kind === 'refund' ? -r.amount : r.amount), 0); return (n < 0 ? '−' : '') + fmtMoney(Math.abs(n)); }, more(data))}
       search={{ q, onQ: setQ, placeholder: 'Tìm số phiếu, khách, số đơn', values: f, onChange: setF, fields: [
       { key: 'time', label: 'Thời gian', type: 'daterange' },
@@ -99,6 +102,9 @@ export default function Receipts({ config, toast }: PageProps) {
       { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
       { key: 'status', label: 'Trạng thái', type: 'segmented', options: [['ok', 'Đã ghi sổ'], ['cancelled', 'Đã hủy']] },
     ] }}
+      mini={(r) => ({ title: r.customer_name, value: (r.kind === 'refund' ? '−' : '') + fmtMoney(r.amount), sub: [r.number, r.order_number && `đơn ${r.order_number}`].filter(Boolean).join(', '), note: r.cancelled ? 'Đã hủy' : r.method })}
+      dense={{ about: (r) => r.number, columns: [{ key: 'day', title: 'Ngày', width: 84, mid: true, value: (r) => fmtDate(r.occurred_at) }, { key: 'number', title: 'Số phiếu', width: 90, value: (r) => r.number }, { key: 'kind', title: 'Loại', width: 120, value: (r) => KIND[r.kind] }, { key: 'who', title: config.labels.customer, width: 240, value: (r) => r.customer_name },
+        { key: 'for', title: 'Trả cho', width: 150, value: (r) => r.order_number ?? r.return_number ?? 'Công nợ chung' }, { key: 'note', title: 'Nội dung', value: (r) => r.note }, { key: 'method', title: 'Hình thức', width: 110, value: (r) => r.method }, { key: 'in', title: 'Thu vào', width: 110, as: 'money', sum: true, value: (r) => r.kind === 'collect' && !r.cancelled ? r.amount : 0 }, { key: 'out', title: 'Hoàn lại', width: 100, as: 'money', sum: true, value: (r) => r.kind === 'refund' && !r.cancelled ? r.amount : 0 }, { key: 'state', title: 'Trạng thái', width: 90, value: (r) => r.cancelled ? 'Đã hủy' : 'Đã ghi sổ' }] }}
       columns={[
         { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={under(`${r.number} · ${clock(r.occurred_at)}`)} tag={r.cancelled ? <State>Đã hủy</State> : r.kind === 'refund' && <State tone="amber">Hoàn tiền</State>} /> },
         { key: 'for', title: 'Nội dung', at: 'sub', width: '32%', cell: (r) => <>{r.order_number ? `Đơn ${r.order_number}` : r.return_number ? `Trả hàng ${r.return_number}` : 'Trừ công nợ chung'}{r.note && <small className="one">{r.note}</small>}</> },
@@ -107,7 +113,7 @@ export default function Receipts({ config, toast }: PageProps) {
       ]}
       foot={data && [`${data.count.toLocaleString('vi-VN')} phiếu`, data.refunded > 0 && ['Đã hoàn lại', fmtMoney(data.refunded)], ['Đã thu', fmtMoney(data.collected)]]}
       none={{ icon: 'money', title: 'Chưa có phiếu thu nào', note: 'Tiền khách trả ở quầy hoặc trả nợ đều được ghi ở đây.' }} />
-    {open && <ReceiptDetail id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/thu-tien'); }} />}
+    {open.id && <Beside><ReceiptDetail key={open.id} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} /></Beside>}
     {adding && <ReceiptForm config={config} onClose={() => setAdding(false)} onSaved={(r) => { setAdding(false); reload(); toast(`Đã lưu ${r.number}.`); }} />}
   </>;
 }

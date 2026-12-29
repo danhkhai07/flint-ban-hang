@@ -6,6 +6,11 @@ const memo = <T>(fn: () => T): T | null => { try { return fn(); } catch { return
 export const demoRole = () => memo(() => localStorage.getItem(ROLE)) ?? 'owner';
 export const setDemoRole = (role: string) => { memo(() => localStorage.setItem(ROLE, role)); window.location.reload(); };
 
+const LOOK = 'flint-layout';
+/** The layout a visitor of the demo picked for themselves, whatever the shop has saved. */
+export const demoLayout = () => memo(() => localStorage.getItem(LOOK)) ?? '';
+export const setDemoLayout = (layout: string) => { memo(() => localStorage.setItem(LOOK, layout)); };
+
 // What the signed-in person may do. The server decides again on every request; this only hides what would be refused.
 let me: Pick<Person, 'role' | 'can'> = { role: 'owner', can: [] };
 export const setMe = (person: Person | null) => { me = person ?? { role: 'owner', can: [] }; };

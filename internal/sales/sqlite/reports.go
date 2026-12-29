@@ -70,6 +70,16 @@ func (r Reports) LinesOf(ctx context.Context, d *domain.Doc) ([]app.StoredLine, 
 		FROM sales_lines l JOIN items i ON i.id=l.item_id WHERE l.doc_id=? ORDER BY l.id`, d.WarehouseID, d.ID)
 }
 
+func (r Reports) LinesIn(ctx context.Context, ids []string) (map[string][]app.StoredLine, error) {
+	rows, err := database.All[app.StoredLine](ctx, r.DB, `SELECT l.id,l.doc_id,l.item_id,l.qty,l.unit_price,l.discount_pct,l.amount,l.note, i.code, i.name, i.unit
+		FROM sales_lines l JOIN items i ON i.id=l.item_id WHERE l.doc_id IN (SELECT value FROM json_each(?)) ORDER BY l.id`, list(ids))
+	out := map[string][]app.StoredLine{}
+	for _, l := range rows {
+		out[l.DocID] = append(out[l.DocID], l)
+	}
+	return out, err
+}
+
 func (r Reports) SearchTexts(ctx context.Context) (map[string]string, error) {
 	rows, err := database.All[struct {
 		ID    string `json:"id"`
@@ -156,7 +166,7 @@ func (r Reports) TopItems(ctx context.Context, since string) ([]app.TopItem, err
 	return database.All[app.TopItem](ctx, r.DB, `SELECT i.id,i.code,i.name,i.unit,sum(m.qty) AS qty FROM (
 			SELECT dl.item_id, dl.qty FROM order_issues oi JOIN documents d ON d.id=oi.document_id JOIN document_lines dl ON dl.document_id=d.id WHERE d.status='completed' AND d.occurred_at>=?
 			UNION ALL SELECT l.item_id, -l.qty FROM sales_return_lines l JOIN sales_returns r ON r.id=l.return_id WHERE r.cancelled=0 AND r.occurred_at>=?) m
-		JOIN items i ON i.id=m.item_id GROUP BY i.id HAVING sum(m.qty)>0 ORDER BY sum(m.qty*i.price) DESC, i.code LIMIT 5`, since, since)
+		JOIN items i ON i.id=m.item_id GROUP BY i.id HAVING sum(m.qty)>0 ORDER BY sum(m.qty*i.price) DESC, i.code LIMIT 6`, since, since)
 }
 func (r Reports) MoneySince(ctx context.Context, at string) ([]domain.Money, error) {
 	return database.All[domain.Money](ctx, r.DB, "SELECT order_id,kind,amount,occurred_at FROM receipts WHERE cancelled=0 AND occurred_at>=?", at)

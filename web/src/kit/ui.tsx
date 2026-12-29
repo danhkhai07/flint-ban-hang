@@ -5,8 +5,9 @@ import { Link } from '../shared/router';
 import { asset } from '../shared/site';
 import type { App } from '../shared/types.gen';
 import { Icon } from './icons';
-import { topMenu } from './layout';
+import { isDense, topMenu } from './layout';
 import { Thumb, useExit } from './motion';
+import { Front, InPane, PaneSheet, useTabTitle } from './pane';
 
 // Pages of one section share a heading: the current page is the title, its neighbours sit beside it.
 export interface SectionInfo { label: string; links: MenuLink[]; path: string }
@@ -14,8 +15,8 @@ export type MenuLink = [path: string, label: string, needs: string];
 export const Section = createContext<SectionInfo | null | undefined>(null);
 // With the menu on top the search box of a list sits in the page heading, between the title and the buttons.
 export function useHeadSlot() {
-  const [slot, setSlot] = useState<Element | null>(null);
-  useLayoutEffect(() => { if (topMenu()) setSlot(document.querySelector('.head-search')); }, []);
+  const [slot, setSlot] = useState<Element | null>(null); const on = topMenu();
+  useLayoutEffect(() => { setSlot(on ? document.querySelector('.head-search') : null); }, [on]);
   return slot;
 }
 // A row of tabs wider than the phone starts at the chosen one.
@@ -23,15 +24,33 @@ function useInView(of: string, deps: readonly unknown[]) { const ref = useRef<HT
 export function PageHead({ title, children, sub }: { title: string; children?: ReactNode; sub?: ReactNode }) {
   const row = useInView('[aria-current]', []);
   const section = useContext(Section); const here = section && section.links.length > 1 && section.links.find(([to]) => to === section.path);
+  useTabTitle(here ? here[1] : title);
   return <div className="page-head">
     <div><h1>{here ? here[1] : title}</h1>{sub && <p className="muted">{sub}</p>}</div>
     {topMenu() && <div className="head-search" />}
     {children && <div className="page-actions">{children}</div>}
+    {isDense() && <div className="head-tools" />}
     {here && <nav className="heads" ref={row} aria-label={section.label}>{section.links.map(([to, label]) => <Link key={to} to={to} aria-current={to === section.path ? 'page' : undefined}>{label}</Link>)}</nav>}
   </div>;
 }
 
-export function Modal({ title, onClose, children, wide, footer, sheet, sub, className = '' }: { title: string; onClose: () => void; children?: ReactNode; wide?: boolean; footer?: ReactNode; sheet?: boolean; sub?: ReactNode; className?: string }) {
+interface ModalProps { title: string; onClose: () => void; children?: ReactNode; wide?: boolean; footer?: ReactNode; sheet?: boolean; sub?: ReactNode; className?: string }
+// Where a sheet goes that need not cover the page: a place that the product draws beside the list. Without one it slides in over the page.
+export const SheetPlace = createContext<HTMLElement | null>(null);
+/** A `sheet` shows one record from the side of the page, or in place where the layout keeps details beside the list. */
+export function Modal(props: ModalProps) {
+  const front = useContext(Front); const place = useContext(SheetPlace); if (useContext(InPane) && props.sheet) return <PaneSheet {...props} />;
+  if (place && props.sheet) return createPortal(<Beside {...props} place={place} />, place);
+  return front && <Dialog {...props} />;
+}
+function Beside({ title, sub, footer, children, className = '', place }: ModalProps & { place: HTMLElement }) {
+  const ref = useRef<HTMLElement>(null); const old = () => place.querySelectorAll('.was').forEach((x) => x.remove());
+  // What was open before stays in view until this one has something to show, so nothing blinks.
+  useLayoutEffect(() => { if (children) old(); }, [Boolean(children)]);
+  useLayoutEffect(() => { const el = ref.current; return () => { if (!el?.querySelector('.modal-body')?.childElementCount) return; old(); const copy = el.cloneNode(true) as HTMLElement; copy.classList.add('was'); copy.inert = true; copy.setAttribute('aria-hidden', 'true'); place.append(copy); const from = el.querySelector('.modal-body'); const to = copy.querySelector('.modal-body'); if (from && to) to.scrollTop = from.scrollTop; setTimeout(() => copy.remove(), 300); }; }, []);
+  return <section ref={ref} className={'beside ' + className} aria-label={title}><header className="modal-head"><div><h2>{title}</h2>{sub}</div>{footer && <div className="modal-foot">{footer}</div>}</header><div className="modal-body">{children}</div></section>;
+}
+function Dialog({ title, onClose, children, wide, footer, sheet, sub, className = '' }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null); const shell = useRef<HTMLDivElement>(null); useExit(shell, 170); const [prev] = useState(() => document.activeElement); // before a field with autoFocus takes it
   useEffect(() => {
     if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
@@ -63,10 +82,31 @@ export function Drop({ as = 'div', className = '', ...rest }: { as?: 'div' | 'ul
   const Tag = as as 'div'; return <Tag ref={ref} className={'drop-in ' + className} {...rest} />; // a list and a box take the same attributes
 }
 
-// Secondary actions: [{ label, onClick, danger }]
+// A menu opens under its button, above it when there is no room below, and never past an edge of the window. It is drawn over the whole page
+// (popover), so no scrolling parent cuts it off. False when its button has left the window. Browsers without popover draw it inside `anchor`.
+const GAP = 6; const EDGE = 8;
+function placeMenu(anchor: HTMLElement, button: HTMLElement, list: HTMLElement, end: boolean) {
+  const at = anchor.getBoundingClientRect(); const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const left = at.left + button.offsetLeft; const top = at.top + button.offsetTop; const right = left + button.offsetWidth; const bottom = top + button.offsetHeight;
+  if (bottom < 0 || top > height || right < 0 || left > width) return false;
+  const below = height - EDGE - bottom - GAP; const above = top - GAP - EDGE; const full = list.scrollHeight; const up = full > below && above > below;
+  const room = Math.max(up ? above : below, 80); const tall = Math.min(full, room); const wide = list.offsetWidth; const max = width - EDGE - wide;
+  const toEnd = end || left > max; const x = Math.max(EDGE, Math.min(toEnd ? right - wide : left, max)); const y = up ? top - GAP - tall : bottom + GAP;
+  const from = list.popover ? { left: 0, top: 0 } : at;
+  Object.assign(list.style, { left: x - from.left + 'px', top: y - from.top + 'px', maxHeight: full > room ? room + 'px' : '', transformOrigin: `${(left + right) / 2 - x}px ${up ? '100%' : '0'}` });
+  list.style.setProperty('--drop-from', up ? '6px' : '-6px'); return true;
+}
+
+// Secondary actions: [{ label, onClick, danger }]. With `end` the menu lines up with the right edge of its button.
 export interface MenuItem { label: string; onClick: () => void; danger?: boolean }
-export function Menu({ items, label = 'Thao tác khác' }: { items: (MenuItem | false | null | undefined | 0 | '')[]; label?: string }) {
-  const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
+export function Menu({ items, label = 'Thao tác khác', end = false }: { items: (MenuItem | false | null | undefined | 0 | '')[]; label?: string; end?: boolean }) {
+  const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null); const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { // in its place before it is first drawn, and it stays with its button while the page scrolls or a panel slides in
+    const anchor = ref.current; const list = anchor?.querySelector<HTMLElement>('.menu-list:not([data-ghost])'); if (!open || !list || !anchor || !button.current) return undefined;
+    if (list.popover) list.showPopover();
+    let frame = 0; const follow = () => { if (placeMenu(anchor, button.current!, list, end)) frame = requestAnimationFrame(follow); else setOpen(false); };
+    follow(); return () => cancelAnimationFrame(frame);
+  }, [open, end]);
   useEffect(() => {
     if (!open) return undefined;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -74,8 +114,8 @@ export function Menu({ items, label = 'Thao tác khác' }: { items: (MenuItem | 
   }, [open]);
   const list = items.filter((i) => typeof i === 'object' && i !== null);
   return list.length > 0 && <div className="menu" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.nativeEvent.stopImmediatePropagation(); setOpen(false); } }}>
-    <button type="button" className="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
-    {open && <Drop className="menu-list" role="menu">{list.map((i) => <button key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : ''} onClick={() => { setOpen(false); i.onClick(); }}>{i.label}</button>)}</Drop>}</div>;
+    <button type="button" className="button" ref={button} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+    {open && <Drop className="menu-list" role="menu" popover="manual">{list.map((i) => <button key={i.label} type="button" role="menuitem" className={i.danger ? 'danger' : ''} onClick={() => { setOpen(false); i.onClick(); }}>{i.label}</button>)}</Drop>}</div>;
 }
 
 export function Meter({ value, tone = '' }: { value: number; tone?: string }) {

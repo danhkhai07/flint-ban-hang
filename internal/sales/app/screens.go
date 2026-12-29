@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -45,22 +46,83 @@ func (s *Service) Docs(ctx context.Context, kind domain.Kind, f DocFilter) (*Doc
 	if err != nil {
 		return nil, err
 	}
-	entries, err := s.DocIndex(ctx, kind, f)
+	today := s.Config.Get().Clock().Today()
+	out, ids, err := s.pickDocs(ctx, b, kind, f, today)
 	if err != nil {
 		return nil, err
+	}
+	out.Rows, err = s.rows(ctx, b, cut(ids, f.Page), today)
+	return out, err
+}
+
+// DocLines lists the same quotes or orders goods by goods. What was taken off the whole document and its tax are spread over
+// the lines, so that the lines of a document add up to its total without the delivery fee.
+func (s *Service) DocLines(ctx context.Context, kind domain.Kind, f DocFilter) (*LineList, error) {
+	b, err := s.Books.Now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	today := s.Config.Get().Clock().Today()
+	list, ids, err := s.pickDocs(ctx, b, kind, f, today)
+	if err != nil {
+		return nil, err
+	}
+	ids = cut(ids, f.Page)
+	heads, err := s.DocHeads(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := s.LinesIn(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	images, err := s.Stock.Images(ctx)
+	out := &LineList{Stages: list.Stages, Count: list.Count, Shown: len(ids), Rows: []LedgerLine{}}
+	for _, id := range ids {
+		h, o := heads[id], b.Orders[id]
+		r := row(h, o, today)
+		off, tax := h.Discount, h.Tax // what is still to be spread
+		for i, l := range lines[id] {
+			line := LedgerLine{ID: l.ID, DocID: id, Number: h.Number, OccurredAt: h.OccurredAt, Rev: h.Rev, Status: h.Status, Stage: r.Stage, LateDays: r.LateDays, ExpectedAt: h.ExpectedAt, ValidUntil: h.ValidUntil,
+				CustomerID: h.CustomerID, CustomerName: h.CustomerName, Salesperson: h.Salesperson, Channel: h.Channel, TaxRate: h.TaxRate,
+				ItemID: l.ItemID, Code: l.Code, Name: l.Name, Unit: l.Unit, Image: images[l.ItemID], Qty: l.Qty, UnitPrice: l.UnitPrice, DiscountPct: l.DiscountPct, Note: l.Note}
+			offHere, taxHere := off, tax
+			if i < len(lines[id])-1 {
+				share := 0.0
+				if h.Subtotal > 0 {
+					share = float64(l.Amount) / float64(h.Subtotal)
+				}
+				offHere, taxHere = int64(math.Round(float64(h.Discount)*share)), int64(math.Round(float64(h.Tax)*share))
+			}
+			off, tax = off-offHere, tax-taxHere
+			line.Discount = int64(math.Round(l.Qty*float64(l.UnitPrice))) - l.Amount + offHere
+			line.Tax, line.Total = taxHere, l.Amount-offHere+taxHere
+			if o != nil {
+				line.Delivered = o.Delivered[l.ItemID]
+			}
+			out.Rows = append(out.Rows, line)
+		}
+	}
+	return out, err
+}
+
+// pickDocs counts the documents of a filter and names those that match, newest first.
+func (s *Service) pickDocs(ctx context.Context, b *Books, kind domain.Kind, f DocFilter, today string) (*DocList, []string, error) {
+	entries, err := s.DocIndex(ctx, kind, f)
+	if err != nil {
+		return nil, nil, err
 	}
 	texts := map[string]string{}
 	query := strings.TrimSpace(f.Query)
 	if query != "" {
 		if texts, err = s.SearchTexts(ctx); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	see, err := s.Sight.Of(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	today := s.Config.Get().Clock().Today()
 	out, ids := &DocList{Stages: map[string]int{"all": 0, "returned": 0}}, []string{}
 	for _, e := range entries {
 		if !see(e.CustomerID) || query != "" && !matches(query, texts, e.CustomerID, e.Number, e.Note) {
@@ -102,8 +164,7 @@ func (s *Service) Docs(ctx context.Context, kind domain.Kind, f DocFilter) (*Doc
 		}
 	}
 	out.Count = len(ids)
-	out.Rows, err = s.rows(ctx, b, cut(ids, f.Page), today)
-	return out, err
+	return out, ids, nil
 }
 
 func (s *Service) rows(ctx context.Context, b *Books, ids []string, today string) ([]DocRow, error) {

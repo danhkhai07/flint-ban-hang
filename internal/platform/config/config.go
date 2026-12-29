@@ -67,9 +67,14 @@ type Config struct {
 	Garage
 }
 
+// Layouts are the ways the pages can be laid out. "side" and "top" put the same pages under a menu on the left or on top, "tiles" opens
+// with one big picture per task, "split" keeps a list beside what is open, "grid" is a dense table with tabs and "dock" floats the menu at
+// the bottom. All but the first two need a product that draws them; the others show "side".
+var Layouts = []string{"side", "top", "tiles", "split", "grid", "dock"}
+
 // Selling is what the sales module adds.
 type Selling struct {
-	Layout               string            `json:"layout"` // side or top
+	Layout               string            `json:"layout"` // one of Layouts
 	CustomerGroups       []Group           `json:"customerGroups"`
 	WalkInCustomer       string            `json:"walkInCustomer"`
 	CategoryIcons        map[string]string `json:"categoryIcons"`
@@ -280,6 +285,9 @@ func Parse(raw []byte) (*Config, error) {
 	}
 	if len(c.Pipeline) < 2 {
 		return nil, fmt.Errorf("configuration: pipeline needs at least two steps")
+	}
+	if !slices.Contains(Layouts, c.Layout) { // a look nobody knows (any more) must not keep a shop closed
+		c.Layout = Layouts[0]
 	}
 	// The web app gets an empty list, never null.
 	if c.ItemFields == nil {

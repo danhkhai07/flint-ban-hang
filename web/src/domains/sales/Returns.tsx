@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useApi, message } from '../../shared/api';
-import { fmtDateTime, fmtMoney, fmtQty } from '../../shared/format';
-import { navigate, useLocation } from '../../shared/router';
+import { fmtDate, fmtDateTime, fmtMoney, fmtQty } from '../../shared/format';
+import { Beside, useAlone, useLeave, useOpen } from '../../kit/pane';
 import { Link } from '../../shared/router';
 import { PageHead, Modal, Menu } from '../../kit/ui';
 import { List, Lead, Goods, State, Money, Line, byDay, under, Info } from '../../kit/list';
@@ -38,19 +38,26 @@ function ReturnDetail({ id, config, onClose, onChanged, toast }: PageProps & Ope
   </Modal>{refunding && <ReceiptForm config={config} kind="refund" customerId={r.customer_id} giveBack={r} onClose={() => setRefunding(false)} onSaved={(x) => { setRefunding(false); reload(); onChanged(); toast(`Đã lưu ${x.number}.`); }} />}{slip}</>;
 }
 
-export default function Returns({ config, toast }: PageProps) {
-  const openId = new URLSearchParams(useLocation().split('?')[1]).get('open'); const [open, setOpen] = useState(openId); useEffect(() => setOpen(openId), [openId]);
+export default function Returns(props: PageProps) {
+  const alone = useAlone(); const leave = useLeave();
+  return alone ? <Beside><ReturnDetail key={alone} id={alone} {...props} onChanged={() => {}} onClose={() => leave('/tra-hang')} /></Beside> : <ReturnTable {...props} />;
+}
+function ReturnTable({ config, toast }: PageProps) {
+  const open = useOpen('/tra-hang');
   const [q, setQ] = useState(''); const [state, setState] = useState(''); const [f, setF] = useState({ time: null as DateRange | null, reason: '', customer: '', warehouse: '' });
   const { data: customers } = useApi(customerList); const { data: warehouses } = useApi(warehouseList); const [from, to] = dateRange(f.time);
   const { data, error, reload } = useApi(returns({ q, state, from, to, reason: f.reason, customer: f.customer, warehouse: f.warehouse }));
   return <>
     <PageHead title={config.labels.return}><Link className="button primary" to="/don-hang?stage=delivered">Chọn đơn để trả hàng</Link></PageHead>
-    <List name="l-return" rows={data?.rows} error={error} onOpen={(r) => setOpen(r.id)} group={byDay()}
+    <List name="l-return" rows={data?.rows} error={error} onOpen={(r) => open.open(r.id)} pick={open} group={byDay()}
       tabs={{ label: 'Trạng thái', value: state, onChange: setState, tabs: [['', 'Tất cả'], ['pending', 'Chờ hoàn tiền'], ['done', 'Đã xong'], ['cancelled', 'Đã hủy']] }}
       search={{ q, onQ: setQ, placeholder: 'Tìm số phiếu, số đơn, khách', values: f, onChange: setF, fields: [
       { key: 'time', label: 'Thời gian', type: 'daterange' }, { key: 'reason', label: 'Lý do', type: 'select', options: [...config.returnReasons, config.failedDeliveryReason].filter(Boolean).map((r) => [r, r]) },
       { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
       ...(warehouses && warehouses.length > 1 ? [{ key: 'warehouse' as const, label: 'Nhập lại ' + config.labels.warehouse.toLowerCase(), type: 'select' as const, options: warehouses.map((w): Choice => [w.id, w.name]) }] : [])] }}
+      mini={(r) => ({ title: r.customer_name, value: fmtMoney(r.total), sub: `${r.number}, từ đơn ${r.order_number}`, note: stateOf(r)[1], tone: r.pending > 0 && !r.cancelled ? 'wait' : '' })}
+      dense={{ about: (r) => r.number, columns: [{ key: 'day', title: 'Ngày', width: 84, mid: true, value: (r) => fmtDate(r.occurred_at) }, { key: 'number', title: 'Số phiếu', width: 90, value: (r) => r.number }, { key: 'order', title: 'Từ đơn', width: 90, value: (r) => r.order_number }, { key: 'who', title: config.labels.customer, width: 230, value: (r) => r.customer_name }, { key: 'goods', title: 'Hàng trả', value: (r) => r.items.map((g) => g.name).join(', ') },
+        { key: 'qty', title: 'Số lượng', width: 74, as: 'qty', sum: true, value: (r) => r.qty }, { key: 'why', title: 'Lý do', width: 170, value: (r) => r.reason }, { key: 'total', title: 'Trả lại khách', width: 110, as: 'money', sum: true, value: (r) => r.cancelled ? 0 : r.total }, { key: 'pending', title: 'Còn phải hoàn', width: 110, as: 'money', sum: true, value: (r) => r.pending }, { key: 'state', title: 'Trạng thái', width: 110, value: (r) => stateOf(r)[1] }] }}
       columns={[
         { key: 'who', title: config.labels.customer, at: 'main', cell: (r) => <Lead title={r.customer_name} sub={under(r.number, `từ đơn ${r.order_number}`)} /> },
         { key: 'goods', title: 'Hàng trả', at: 'sub', width: '28%', cell: (r) => <Goods goods={r.items} count={r.line_count} /> },
@@ -60,6 +67,6 @@ export default function Returns({ config, toast }: PageProps) {
       ]}
       foot={data && [`${data.count} phiếu`, data.pending > 0 && ['Còn phải hoàn', fmtMoney(data.pending)], ['Tổng', fmtMoney(data.total)]]}
       none={{ icon: 'undo', title: 'Chưa có khách trả hàng', note: 'Mở đơn đã giao rồi chọn Khách trả hàng. Hàng sẽ nhập lại kho và trừ vào công nợ.' }} />
-    {open && <ReturnDetail key={open} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate('/tra-hang'); }} />}
+    {open.id && <Beside><ReturnDetail key={open.id} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} /></Beside>}
   </>;
 }

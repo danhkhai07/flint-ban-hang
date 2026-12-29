@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DOC_TYPES, reasonLabels } from '../labels';
-import { useApi, message, download } from '../../../shared/api';
+import { useApi, message, download, read } from '../../../shared/api';
 import { fmtDateTime, fmtMoney, fmtQty, normalize, qtyStep } from '../../../shared/format';
 import { useLocation } from '../../../shared/router';
+import { numberOf } from '../../../kit/cells';
+import { isDense } from '../../../kit/layout';
+import { Beside, editOver, useAlone, useLeave, useOpen } from '../../../kit/pane';
 import { can } from '../../../shared/session';
 import { Link } from '../../../shared/router';
 import { PageHead, Modal, Field, Empty, MoneyInput, Photo, useForm } from '../../../kit/ui';
@@ -84,14 +87,20 @@ export function ItemForm({ item, config, onClose, onSaved }: { item: ItemView | 
 
 const Level = ({ qty, min, unit, strong }: { qty: number; min: number; unit: string; strong?: boolean }) => <><span className={strong ? 'strong' : ''}>{fmtQty(qty)}</span> <span className="unit">{unit}</span>{qty <= 0 ? <small className="text-danger">hết hàng</small> : qty <= min && <small className="text-warn">dưới mức {fmtQty(min)}</small>}</>;
 
-export default function Items({ config, toast }: PageProps) {
+function AloneItem({ id, config, toast }: PageProps & { id: string }) {
+  const leave = useLeave(); const [editing, setEditing] = useState<SalesItemDetail | null>(null); const [version, setVersion] = useState(0);
+  return <Beside><ItemDetail key={version} id={id} config={config} onClose={() => leave('/hang-hoa')} onEdit={can('prices') ? setEditing : undefined} />
+    {editing && <ItemForm item={editing} config={config} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion(version + 1); toast('Đã lưu ' + config.labels.itemShort + '.'); }} />}</Beside>;
+}
+export default function Items(props: PageProps) { const alone = useAlone(); return alone ? <AloneItem key={alone} id={alone} {...props} /> : <ItemTable {...props} />; }
+function ItemTable({ config, toast }: PageProps) {
+  const open = useOpen('/hang-hoa'); const [version, setVersion] = useState(0);
   const [shown, setShown] = useState(200);
   const { data, error, reload } = useApi(items);
   const { data: categories } = useApi(categoryList);
   const [q, setQ] = useState('');
   const [f, setF] = useState({ category: '', unit: '', active: '', stock: '' });
   const [editing, setEditing] = useState<ItemView | SalesItemDetail | 'new' | null>(null); const [importing, setImporting] = useState(false);
-  const [viewing, setViewing] = useState<string | null>(null);
   const units = useMemo(() => [...new Set((data ?? []).map((i) => i.unit))].sort(), [data]);
   const rows = (data ?? []).filter((i) => (!f.category || i.category === f.category) && (!f.unit || i.unit === f.unit)
     && (!f.active || String(i.active) === f.active)
@@ -102,13 +111,20 @@ export default function Items({ config, toast }: PageProps) {
       {can('prices&stock') && <button className="button" onClick={() => setImporting(true)}>Nhập từ Excel</button>}
       {can('prices') && <button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.itemShort}</button>}
     </PageHead>
-    <List name="l-item" rows={data && rows.slice(0, shown)} error={error} onOpen={(i) => setViewing(i.id)} count={rows.length} onMore={() => setShown(shown + 300)}
+    <List name="l-item" rows={data && (isDense() ? rows : rows.slice(0, shown))} error={error} onOpen={(i) => open.open(i.id)} pick={open} count={rows.length} onMore={() => setShown(shown + 300)}
       search={{ q, onQ: setQ, placeholder: 'Tìm tên, mã, mã vạch', values: f, onChange: setF, fields: [
       { key: 'category', label: 'Nhóm', type: 'select', options: (categories ?? []).map((c) => [c, c]) },
       { key: 'stock', label: 'Tồn kho', type: 'segmented', options: [['in', 'Còn hàng'], ['low', 'Dưới định mức'], ['out', 'Hết hàng']] },
       { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang kinh doanh'], ['false', 'Ngừng kinh doanh']] },
       { key: 'unit', label: 'Đơn vị tính', type: 'select', options: units.map((u) => [u, u]) },
     ] }}
+      mini={(i) => ({ image: <Photo item={i} config={config} />, title: i.name, value: fmtMoney(i.price), sub: i.code, note: !i.active ? 'Ngừng bán' : i.on_hand <= 0 ? 'Hết hàng' : `Còn ${fmtQty(i.on_hand)} ${i.unit}`, tone: i.active && i.on_hand <= i.min_stock ? 'wait' : '' })}
+      dense={{ about: (i) => i.name, may: (_, key) => can('prices') && ['price', 'min_stock'].includes(key),
+        save: async (cells) => { const typed = cells.map((x) => { const v = x.text === '' ? 0 : numberOf(x.text); if (v === null || v < 0) throw Error(`"${x.text}" không dùng được ở ô này.`); return { ...x, v: x.key === 'price' ? Math.round(v) : v }; });
+          try { for (const id of new Set(typed.map((x) => x.row.id))) { const { code, name, unit, category, barcode, cost, price, min_stock, note, fields, active } = await read(itemWithReturns(id)); await saveItem(id, { code, name, unit, category: category ?? '', barcode, cost, price, min_stock, note, fields, active, ...Object.fromEntries(typed.filter((x) => x.row.id === id).map((x) => [x.key, x.v])) }); } } finally { reload(); } },
+        tools: [can('prices') && { label: 'Sửa', keys: 'F2', run: (i) => setEditing(i) }],
+        columns: [{ key: 'code', title: 'Mã hàng', width: 90, value: (i) => i.code }, { key: 'name', title: 'Tên hàng', value: (i) => i.name, show: (i) => <span className="thing"><Photo item={i} config={config} />{i.name}</span> }, { key: 'category', title: 'Nhóm', width: 150, value: (i) => i.category }, { key: 'unit', title: 'ĐVT', width: 60, mid: true, value: (i) => i.unit }, { key: 'price', title: 'Giá bán', width: 110, as: 'money', value: (i) => i.price }, can('cost') && { key: 'cost', title: 'Giá vốn', width: 110, as: 'money', value: (i) => i.cost },
+          { key: 'qty', title: 'Tồn kho', width: 84, as: 'qty', sum: true, value: (i) => i.on_hand }, { key: 'min_stock', title: 'Định mức', width: 84, as: 'qty', value: (i) => i.min_stock }, { key: 'state', title: 'Trạng thái', width: 120, value: (i) => !i.active ? 'Ngừng bán' : i.on_hand <= 0 ? 'Hết hàng' : i.on_hand <= i.min_stock ? 'Sắp hết' : 'Còn hàng', tone: (i) => i.active && i.on_hand <= i.min_stock && 'wait' }, { key: 'barcode', title: 'Mã vạch', width: 130, value: (i) => i.barcode }, { key: 'note', title: 'Ghi chú', width: 180, extra: true, value: (i) => i.note }] }}
       columns={[
         { key: 'item', title: config.labels.item, at: 'main', cell: (i) => <Product item={i} config={config} sub={i.code} tag={!i.active && <State>Ngừng bán</State>} /> },
         { key: 'category', title: 'Nhóm', cell: (i) => <span className="quiet">{i.category}</span> },
@@ -118,10 +134,10 @@ export default function Items({ config, toast }: PageProps) {
       ]}
       foot={[`${rows.length.toLocaleString('vi-VN')} mã`]}
       none={{ icon: 'box', title: `Chưa có ${config.labels.itemShort} nào`, note: 'Nhập danh sách đang có trong Excel hoặc thêm từng món.', action: can('prices&stock') && <button className="button primary" onClick={() => setImporting(true)}>Nhập từ Excel</button> }} />
-    {viewing && <ItemDetail id={viewing} config={config} onClose={() => setViewing(null)} onEdit={can('prices') ? (it) => { setViewing(null); setEditing(it); } : undefined} />}
+    {open.id && <Beside><ItemDetail key={open.id + version} id={open.id} config={config} onClose={open.close} onEdit={can('prices') ? editOver(open, setEditing) : undefined} /></Beside>}
     {importing && <Import kind="items" config={config} onClose={() => setImporting(false)} onDone={(text) => { setImporting(false); reload(); toast(text); }} />}
     {editing && <ItemForm item={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)}
-      onSaved={() => { setEditing(null); reload(); toast('Đã lưu ' + config.labels.itemShort + '.'); }} />}
+      onSaved={() => { setEditing(null); setVersion(version + 1); reload(); toast('Đã lưu ' + config.labels.itemShort + '.'); }} />}
   </>;
 }
 
@@ -145,12 +161,15 @@ export function Stock({ config, toast }: PageProps) {
       {can('stock&cost') && <button className="button" onClick={() => void download(stockCsv(f), 'ton-kho.csv').catch((e: unknown) => toast(message(e), 'error'))}>Xuất Excel</button>}
       {config.warehousePages && can('stock') && <Link className="button primary" to="/kiem-kho/moi">Kiểm kho</Link>}
     </PageHead>
-    <List name="l-stock" rows={data && rows.slice(0, shown)} error={error} onOpen={(r) => setViewing(r.id)} count={rows.length} onMore={() => setShown(shown + 300)}
+    <List name="l-stock" rows={data && (isDense() ? rows : rows.slice(0, shown))} error={error} onOpen={(r) => setViewing(r.id)} count={rows.length} onMore={() => setShown(shown + 300)}
       search={{ q, onQ: setQ, placeholder: 'Tìm tên, mã', values: f, onChange: setF, fields: [
       { key: 'warehouse', label: config.labels.warehouse, type: 'select', all: 'Tất cả ' + config.labels.warehouse.toLowerCase(), options: active.map((w) => [w.id, w.name]) },
       { key: 'filter', label: 'Trạng thái tồn', type: 'segmented', options: [['in', 'Còn hàng'], ['low', 'Sắp hết'], ['out', 'Hết hàng']] },
       { key: 'category', label: 'Nhóm', type: 'select', options: (categories ?? []).map((c) => [c, c]) },
     ] }}
+      dense={{ about: (r) => r.name, columns: [{ key: 'code', title: 'Mã hàng', width: 90, value: (r) => r.code }, { key: 'name', title: 'Tên hàng', value: (r) => r.name, show: (r) => <span className="thing"><Photo item={r} config={config} />{r.name}</span> }, { key: 'category', title: 'Nhóm', width: 150, value: (r) => r.category }, { key: 'unit', title: 'ĐVT', width: 60, mid: true, value: (r) => r.unit },
+        ...(!wh && active.length > 1 ? active.map((w) => ({ key: w.id, title: w.name, width: 110, as: 'qty' as const, sum: true, value: (r: StockRow) => r.per_warehouse[w.id] ?? 0 })) : []), { key: 'qty', title: wh ? 'Tồn' : 'Tổng tồn', width: 90, as: 'qty', sum: true, value: (r) => r.qty }, { key: 'min', title: 'Định mức', width: 80, as: 'qty', value: (r) => r.min_stock },
+        can('cost') && { key: 'cost', title: 'Giá vốn', width: 100, as: 'money', value: (r) => r.cost }, can('cost') && { key: 'value', title: 'Giá trị tồn', width: 120, as: 'money', sum: true, value: (r) => r.value }, { key: 'state', title: 'Tình trạng', width: 100, value: (r) => r.qty <= 0 ? 'Hết hàng' : r.low ? 'Sắp hết' : '', tone: () => 'wait' }] }}
       columns={[
         { key: 'item', title: config.labels.item, at: 'main', cell: (r) => <Product item={r} config={config} sub={r.code} /> },
         ...(!wh && active.length > 1 ? active.map((w) => ({ key: w.id, title: w.name, num: true, cell: (r: StockRow) => <span className="quiet">{fmtQty(r.per_warehouse[w.id] ?? 0)}</span> })) : []),

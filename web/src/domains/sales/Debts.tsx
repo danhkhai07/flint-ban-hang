@@ -3,7 +3,8 @@ import { useApi, download, message } from '../../shared/api';
 import { fmtMoney, normalize } from '../../shared/format';
 import { can } from '../../shared/session';
 import { PageHead } from '../../kit/ui';
-import { List, Person, State, Money } from '../../kit/list';
+import { Beside, useAlone, useLeave, useOpen } from '../../kit/pane';
+import { List, Person, State, Money, faceOf } from '../../kit/list';
 import { CustomerDetail } from './Customers';
 import { ReceiptForm } from './Receipts';
 import type { PageProps } from '../../kit/ui';
@@ -17,10 +18,14 @@ function AgeBar({ aging, thin }: { aging: Aging; thin?: boolean }) {
     {BUCKETS.map(([k, l]) => aging[k] > 0 && <span key={k} className={'age-' + k} style={{ flexGrow: aging[k] / total }} title={`${l}: ${fmtMoney(aging[k])}`} />)}</div>;
 }
 
-export default function Debts({ config, toast }: PageProps) {
+export default function Debts(props: PageProps) {
+  const alone = useAlone(); const leave = useLeave();
+  return alone ? <Beside><CustomerDetail key={alone} id={alone} {...props} onClose={() => leave('/cong-no')} /></Beside> : <DebtTable {...props} />;
+}
+function DebtTable({ config, toast }: PageProps) {
   const { data, error, reload } = useApi(customers);
   const [q, setQ] = useState(''); const [f, setF] = useState({ age: '', group: '', limit: false });
-  const [viewing, setViewing] = useState<string | null>(null); const [pay, setPay] = useState<string | null>(null);
+  const open = useOpen('/cong-no'); const [version, setVersion] = useState(0); const [pay, setPay] = useState<string | null>(null);
   const prepaid = (c: CustomerRow) => c.credit + c.deposits;
   const used = (c: CustomerRow) => prepaid(c) - Math.max(0, -c.receivable); // the part that already pays for something owed
   const rows = (data ?? []).filter((c) => (c.receivable !== 0 || c.overdue > 0) && (!f.age || (f.age === 'prepaid' ? prepaid(c) > 0 : c.aging[f.age as keyof Aging] > 0)) && (!f.group || c.group_id === f.group)
@@ -31,7 +36,7 @@ export default function Debts({ config, toast }: PageProps) {
   return <>
     <PageHead title="Thu tiền và công nợ">
       {can('reports') && <button className="button" onClick={() => void download('/api/debts.csv', 'cong-no-khach.csv').catch((e: unknown) => toast(message(e), 'error'))}>Xuất Excel</button>}<button className="button primary" onClick={() => setPay('any')}>Thu tiền khách</button></PageHead>
-    <List name="l-debt" rows={data && rows} error={error} onOpen={(c) => setViewing(c.id)}
+    <List name="l-debt" rows={data && rows} error={error} onOpen={(c) => open.open(c.id)} pick={open}
       head={rows.length > 0 && <div className="debt-summary"><div className="debt-total"><span>Khách đang nợ</span><strong>{fmtMoney(total((c) => Math.max(0, c.receivable)))}<small> {config.currency.symbol}</small></strong>{total(used) > 0 && <small>đã trừ {fmtMoney(total(used))} khách trả trước</small>}</div>
         <div className="debt-ages"><AgeBar aging={aging} /><dl>{BUCKETS.map(([k, l]) => <div key={k} className={aging[k] ? '' : 'zero'}><dt><i className={'age-' + k} />{l}</dt><dd>{fmtMoney(aging[k])}</dd></div>)}</dl></div></div>}
       search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã', values: f, onChange: setF, fields: [
@@ -39,6 +44,9 @@ export default function Debts({ config, toast }: PageProps) {
       { key: 'group', label: 'Nhóm khách', type: 'select', options: config.customerGroups.map((g) => [g.id, g.label]) },
       { key: 'limit', label: 'Chỉ khách vượt hạn mức nợ', type: 'check' },
     ] }}
+      mini={(c) => ({ image: <i className="face" aria-hidden="true">{faceOf(c.name)}</i>, title: c.name, value: fmtMoney(Math.abs(c.receivable)), sub: c.phone || c.code, note: c.overdue > 0 ? `trễ ${c.late_days} ngày` : c.receivable < 0 ? 'trả trước' : 'trong hạn', tone: c.overdue > 0 ? 'late' : '' })}
+      dense={{ about: (c) => c.name, tools: [can('money|sell') && { label: 'Thu tiền', keys: 'F9', run: (c) => setPay(c.id) }], columns: [{ key: 'code', title: 'Mã', width: 78, value: (c) => c.code }, { key: 'name', title: config.labels.customer, value: (c) => c.name }, { key: 'phone', title: 'Điện thoại', width: 104, value: (c) => c.phone }, { key: 'group', title: 'Nhóm', width: 104, value: (c) => c.group },
+        ...BUCKETS.map(([k, title]) => ({ key: k, title, width: 112, as: 'money' as const, sum: true, value: (c: CustomerRow) => c.aging[k], tone: (c: CustomerRow) => k.startsWith('d') || k === 'over' ? c.aging[k] > 0 && 'late' : false })), { key: 'prepaid', title: 'Trả trước', width: 100, as: 'money', sum: true, value: prepaid }, { key: 'debt', title: 'Còn nợ', width: 110, as: 'money', sum: true, value: (c) => c.receivable }, { key: 'days', title: 'Trễ (ngày)', width: 76, as: 'qty', value: (c) => c.late_days }, { key: 'limit', title: 'Hạn mức nợ', width: 100, as: 'money', value: (c) => c.credit_limit }] }}
       columns={[
         { key: 'who', title: config.labels.customer, at: 'main', cell: (c) => <Person name={c.name} sub={c.phone || c.code} tag={c.credit_limit > 0 && c.receivable > c.credit_limit && <State tone="red">Vượt hạn mức</State>} /> },
         { key: 'age', title: 'Tuổi nợ', at: 'more', width: '24%', cell: (c) => <AgeBar thin aging={c.aging} /> },
@@ -47,7 +55,7 @@ export default function Debts({ config, toast }: PageProps) {
         can('money|sell') && { key: 'pay', title: '', num: true, at: 'side', cell: (c) => <button className="button compact" onClick={(e) => { e.stopPropagation(); setPay(c.id); }}>Thu tiền</button> },
       ]}
       none={{ icon: 'money', title: 'Không có khách nào đang nợ', note: 'Đơn bán ghi nợ sẽ hiện ở đây, kèm số ngày trễ hạn.' }} />
-    {viewing && <CustomerDetail id={viewing} config={config} toast={toast} onChanged={reload} onClose={() => setViewing(null)} />}
-    {pay && <ReceiptForm config={config} customerId={pay === 'any' ? '' : pay} onClose={() => setPay(null)} onSaved={(r) => { setPay(null); reload(); toast(`Đã lưu ${r.number}.`); }} />}
+    {open.id && <Beside><CustomerDetail key={open.id + version} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} /></Beside>}
+    {pay && <ReceiptForm config={config} customerId={pay === 'any' ? '' : pay} onClose={() => setPay(null)} onSaved={(r) => { setPay(null); setVersion(version + 1); reload(); toast(`Đã lưu ${r.number}.`); }} />}
   </>;
 }

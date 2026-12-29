@@ -63,7 +63,7 @@ export default function Overview({ config }: Pick<PageProps, 'config'>) {
         {tab === 'late' && (data.late.length ? <ul className="rows">{data.late.map((c) => <li key={c.id}><Link to={'/khach-hang?open=' + c.id}><div><b>{c.name}</b><small>trễ {c.late_days} ngày</small></div><span className="num text-danger">{fmtMoney(c.overdue)}</span></Link></li>)}</ul> : <Empty>Không có khách nợ quá hạn.</Empty>)}
       </section>
       <section className="card"><Tabs label="Xếp hạng 30 ngày" value={rank} onChange={setRank} tabs={[['items', 'Hàng bán chạy'], ['customers', 'Khách mua nhiều']]} />
-        {rank === 'items' ? <ul className="rows">{data.top_items.map((t) => <li key={t.code}><div className="row"><Photo item={t} config={config} /><div><b>{t.name}</b><small>{t.code}</small></div><span className="num">{fmtQty(t.qty)} {t.unit}</span></div></li>)}</ul>
+        {rank === 'items' ? <ul className="rows">{data.top_items.slice(0, 5).map((t) => <li key={t.code}><div className="row"><Photo item={t} config={config} /><div><b>{t.name}</b><small>{t.code}</small></div><span className="num">{fmtQty(t.qty)} {t.unit}</span></div></li>)}</ul>
           : <ul className="rows">{data.top_customers.map((c) => <li key={c.id}><Link to={'/khach-hang?open=' + c.id}><div><b>{c.name}</b><span className="rank-bar"><span style={{ width: c.revenue / best * 100 + '%' }} /></span></div><span className="num">{fmtMoney(c.revenue)}</span></Link></li>)}</ul>}
         {!data.top_items.length && <Empty>Chưa bán hàng trong 30 ngày.</Empty>}</section>
     </div>

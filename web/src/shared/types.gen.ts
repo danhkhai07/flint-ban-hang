@@ -438,6 +438,13 @@ export interface DocList {
   rows: DocRow[];
 }
 
+export interface LineList {
+  stages: Record<string, number>;
+  count: number;
+  shown: number;
+  rows: LedgerLine[];
+}
+
 export interface DocView {
   id: string;
   kind: string;
@@ -1141,6 +1148,37 @@ export interface Pay {
   amount: NumberInput;
   method?: string;
   note?: string;
+}
+
+export interface LedgerLine {
+  id: number;
+  doc_id: string;
+  number: string;
+  occurred_at: string;
+  rev: number;
+  status: string;
+  stage: Stage;
+  late_days: number;
+  expected_at: string;
+  valid_until: string;
+  customer_id: string;
+  customer_name: string;
+  salesperson: string;
+  channel: string;
+  item_id: string;
+  code: string;
+  name: string;
+  unit: string;
+  image: string;
+  qty: number;
+  unit_price: number;
+  discount_pct: number;
+  discount: number;
+  tax_rate: number;
+  tax: number;
+  total: number;
+  delivered: number;
+  note: string;
 }
 
 export interface Picture {

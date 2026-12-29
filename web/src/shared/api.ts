@@ -10,7 +10,7 @@ export type Query<T> = string & { readonly __result?: T };
 /** A manager's name and password (approve), or nothing when a shift was opened: added to the request that is sent again. */
 export type Extra = Record<string, unknown>;
 /** The app registers what to do when the server asks for a manager or for an open shift, and when the session has ended. */
-export const hooks: { need: ((need: string, reason: string, again: boolean) => Promise<Extra | null>) | null; signedOut: (() => void) | null } = { need: null, signedOut: null };
+export const hooks: { need: ((need: string, reason: string, again: boolean) => Promise<Extra | null>) | null; signedOut: (() => void) | null; saved: (() => void) | null } = { need: null, signedOut: null, saved: null };
 
 export const uid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); // randomUUID is missing on plain http in a shop's own network
 const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });

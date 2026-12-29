@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+
+	"flintsoftware.vn/flint-ban-hang/internal/platform/config"
 )
 
 // newClient makes the folder of a new client from the configuration in use, without its data and names.
@@ -30,8 +32,8 @@ func newClient(_ context.Context, args []string) error {
 		return errors.New("thiếu --name \"Tên cửa hàng\"")
 	case *color != "" && !regexp.MustCompile(`^#[0-9a-fA-F]{6}$`).MatchString(*color):
 		return errors.New("màu có dạng #0f766e")
-	case *menu != "" && !slices.Contains([]string{"side", "top"}, *menu):
-		return errors.New("--menu là side (menu trái) hoặc top (menu ngang)")
+	case *menu != "" && !slices.Contains(config.Layouts, *menu):
+		return errors.New("--menu là side (menu trái), top (menu ngang), tiles (ô lớn), split (danh sách và chi tiết), grid (bảng dày) hoặc dock (thanh nổi)")
 	}
 	target := filepath.Join(folder, "config.json")
 	if _, err := os.Stat(target); err == nil {

@@ -1,4 +1,5 @@
 import { api, save, withParams, type Query } from '../../shared/api';
+import { setDemoLayout } from '../../shared/session';
 import type { App, AuditView, BackupCopy, DoneReply, IDReply, RolesInput, SetupInput, UserInput, UsersView } from '../../shared/types.gen';
 
 /** What the owner calls the business. */
@@ -17,7 +18,7 @@ export const changePassword = (data: { current: string; password: string }) => a
 export const typed = <K extends string>(form: HTMLFormElement) => Object.fromEntries(new FormData(form)) as Record<K, string>;
 
 export const appConfig: Query<App> = '/api/config';
-export const saveSettings = (changes: Partial<App>) => api<DoneReply>('/api/settings', 'PUT', changes);
+export const saveSettings = (changes: Partial<App>) => api<DoneReply>('/api/settings', 'PUT', changes).then((done) => { if (changes.layout) setDemoLayout(''); return done; }); // what is saved is what a visitor of the demo sees from here on
 export const resetDemo = () => api<DoneReply>('/api/demo/reset', 'POST', {});
 export const backups: Query<BackupCopy[]> = '/api/backups';
 export const backUpNow = () => api<BackupCopy>('/api/backups', 'POST', {});

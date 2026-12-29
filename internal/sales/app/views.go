@@ -177,6 +177,46 @@ type DocList struct {
 	Outstanding int64          `json:"outstanding"`
 	Rows        []DocRow       `json:"rows"`
 }
+
+// LineList is the same list goods by goods. Count is how many documents match, Shown how many of them the rows belong to.
+type LineList struct {
+	Stages map[string]int `json:"stages"`
+	Count  int            `json:"count"`
+	Shown  int            `json:"shown"`
+	Rows   []LedgerLine   `json:"rows"`
+}
+
+// LedgerLine is one kind of goods in a quote or an order. Discount holds everything taken off, Total has the tax in it.
+type LedgerLine struct {
+	ID           int64         `json:"id"`
+	DocID        string        `json:"doc_id"`
+	Number       string        `json:"number"`
+	OccurredAt   string        `json:"occurred_at"`
+	Rev          int           `json:"rev"`
+	Status       domain.Status `json:"status"`
+	Stage        domain.Stage  `json:"stage"`
+	LateDays     int           `json:"late_days"`
+	ExpectedAt   string        `json:"expected_at"`
+	ValidUntil   string        `json:"valid_until"`
+	CustomerID   string        `json:"customer_id"`
+	CustomerName string        `json:"customer_name"`
+	Salesperson  string        `json:"salesperson"`
+	Channel      string        `json:"channel"`
+	ItemID       string        `json:"item_id"`
+	Code         string        `json:"code"`
+	Name         string        `json:"name"`
+	Unit         string        `json:"unit"`
+	Image        string        `json:"image"`
+	Qty          float64       `json:"qty"`
+	UnitPrice    int64         `json:"unit_price"`
+	DiscountPct  float64       `json:"discount_pct"`
+	Discount     int64         `json:"discount"`
+	TaxRate      float64       `json:"tax_rate"`
+	Tax          int64         `json:"tax"`
+	Total        int64         `json:"total"`
+	Delivered    float64       `json:"delivered"`
+	Note         string        `json:"note"`
+}
 type StoredLine struct {
 	ID    int64  `json:"id"`
 	DocID string `json:"doc_id"`

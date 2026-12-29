@@ -1,0 +1,22 @@
+/* Where the pile of layouts stands: in the first line of the page, at its right end, in every layout. */
+.one-page { display: contents; }
+@media (min-width: 821px) {
+  .pile { top: 26px; right: clamp(16px, 2vw, 32px); } [data-layout="side"] .one-page > .page > .page-head { padding-right: var(--pile-room, 0px); }
+  [data-layout="top"] .content > .pile { position: fixed; z-index: 31; top: 5px; right: 22px; } [data-layout="top"] .content > .pile[data-open] { z-index: 48; } .top-line { padding-right: calc(24px + var(--pile-room, 0px)); }
+  [data-layout="tiles"] .content > .pile { top: 31px; right: 28px; } .big-top { padding-right: var(--pile-room, 0px); }
+  [data-layout="split"] .content { position: relative; } [data-layout="split"] .content > .pile { top: 22px; right: 24px; } [data-layout="split"] .page:not(:has(> .pane)) > .page-head, [data-layout="split"] .pane-head { padding-right: calc(var(--pile-room, 0px) + 4px); }
+  [data-layout="grid"] .content > .pile { top: 1px; right: 10px; } .books { padding-right: calc(12px + var(--pile-room, 0px)); }
+  [data-layout="dock"] .content > .pile { top: 22px; right: 30px; } .glass-top { padding-right: calc(30px + var(--pile-room, 0px)); }
+  .at-till > .pile { top: 19px; right: 16px; } [data-layout="top"] .at-till > .pile { top: 9px; } .pos-top { padding-right: var(--pile-room, 0px); }
+}
+@media (min-width: 821px) and (max-width: 1040px) {
+  .big-top .find span, .books .find span { display: none; } .big-top .find { flex: 0 0 56px; min-width: 0; padding-inline: 17px; } .big-top .frame-me select, .books .frame-me select { max-width: 118px; text-overflow: ellipsis; }
+  .books .find { flex: 0 0 34px; } .books nav > ul > li > :is(a, button) { padding: 0 6px; } .books .frame-me select { max-width: 92px; }
+}
+@media (min-width: 821px) and (max-width: 960px) {
+  .big-top { gap: 9px; } .big-brand { font-size: 18px; } .big-brand img { max-width: 104px; }
+  .books-brand, .books .frame-me label span { display: none; } .books nav > ul > li > :is(a, button) { padding: 0 4px; font-size: 12.5px; } .books .frame-me select { max-width: 84px; }
+}
+@media (max-width: 820px) {
+  .pile { top: 2px; right: 12px; } .at-till > .pile { top: 14px; right: 8px; } .at-till .pos-search { margin-right: calc(48px + var(--pile-room, 0px)); } .at-till .burger { right: calc(10px + var(--pile-room, 0px)); } .at-till .goods-list { right: calc(-48px - var(--pile-room, 0px)); }
+}

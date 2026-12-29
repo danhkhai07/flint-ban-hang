@@ -23,5 +23,5 @@ export function Section({ title, keys, config, onSaved, toast, children }: Secti
   const [draft, setDraft] = useState<Partial<App>>({}); const [busy, setBusy] = useState(false); const form = { ...config, ...draft };
   const set: Change = (k, v) => setDraft((d) => ({ ...d, [k]: v })); const sub: ChangePart = (k, v) => set(k, { ...form[k], ...v });
   async function save() { setBusy(true); try { await saveSettings(Object.fromEntries(keys.filter((k) => draft[k] !== undefined).map((k) => [k, draft[k]]))); await onSaved(); setDraft({}); toast('Đã lưu cấu hình.'); } catch (e) { toast(message(e), 'error'); } finally { setBusy(false); } }
-  return <section className="setting"><h2>{title}</h2><div className="form-grid">{children(form, set, sub)}</div>{Object.keys(draft).length > 0 && <div className="page-actions"><button className="button" onClick={() => setDraft({})}>Bỏ thay đổi</button><button className="button primary" disabled={busy} onClick={save}>Lưu</button></div>}</section>;
+  return <section className="setting" data-title={title}><h2>{title}</h2><div className="form-grid">{children(form, set, sub)}</div>{Object.keys(draft).length > 0 && <div className="page-actions"><button className="button" onClick={() => setDraft({})}>Bỏ thay đổi</button><button className="button primary" disabled={busy} onClick={save}>Lưu</button></div>}</section>;
 }

@@ -5,17 +5,22 @@ import { ORDER_STAGES, PAYMENT, PICKING, TONES, stageName } from './labels';
 import { useApi, message, read, download } from '../../shared/api';
 import { fmtDateTime, fmtDay, fmtMoney, fmtQty, qtyStep, toLocalInput } from '../../shared/format';
 import { navigate, useLocation } from '../../shared/router';
+import { isDense } from '../../kit/layout';
+import { Beside, InPane, useAlone, useKept, useLeave, useOpen } from '../../kit/pane';
 import { can } from '../../shared/session';
 import { Link } from '../../shared/router';
 import { PageHead, Modal, Field, Empty, MoneyInput, Combo, Menu, Photo } from '../../kit/ui';
 import { Icon } from '../../kit/icons';
 import { List, Lead, Goods, State, Money, Line, Info, byDay, under, more } from '../../kit/list';
 import { PrintDoc, PickSlip, Till, usePrint } from './print';
+import DocPane from './DocPane';
+import Ledger from './Ledger';
+import { usePasteLines } from './pasteLines';
+import { useDocFilters, type DocFilters } from './docFilters';
 import { ShipmentForm } from '../delivery/Shipments';
 import { ReceiptForm } from './Receipts';
 import { CustomerForm } from './Customers';
-import type { DateRange, Choice, FilterField } from '../../kit/filters';
-import { dateRange, ymd } from '../../kit/filters';
+import { ymd } from '../../kit/filters';
 import { ItemPicker } from '../inventory/kit/ItemPicker';
 import type { App, Book, CustomerRow, DocLine, DocRow, DocView } from '../../shared/types.gen';
 import type { PageProps, Tab } from '../../kit/ui';
@@ -84,7 +89,7 @@ function CancelForm({ doc, onClose, onDone }: { doc: DocView } & Omit<Sub, 'conf
     </form></Modal>;
 }
 
-interface Event { key: string; at: string; icon: string; to: string; title: string; sub: string; value: string; good?: boolean }
+export interface Event { key: string; at: string; icon: string; to: string; title: string; sub: string; value: string; good?: boolean }
 export function SalesDetail({ kind, id, config, onClose, onChanged, toast }: PageProps & { kind: DocKind; id: string; onClose: () => void; onChanged: () => void }) {
   const { data: d, error, reload } = useApi(docView(kind, id));
   const [sub, setSub] = useState<'ship' | 'deliver' | 'pay' | 'cancel' | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [slip, print] = usePrint();
@@ -100,6 +105,7 @@ export function SalesDetail({ kind, id, config, onClose, onChanged, toast }: Pag
       done(text);
     } catch (e) { setErr(message(e)); } finally { setBusy(false); }
   }
+  const inPane = useContext(InPane);
   if (!d) return <Modal sheet title={error || 'Đang tải…'} onClose={onClose} />;
   const editable = d.status === 'draft' || (kind === 'quote' && d.status === 'sent'); const open = isOrder && d.status === 'confirmed';
   const agree = kind === 'quote' && !shop && editable; const convertible = kind === 'quote' && shop && (editable || (d.status === 'accepted' && (d.orders ?? []).every((o) => o.status === 'cancelled')));
@@ -129,14 +135,22 @@ export function SalesDetail({ kind, id, config, onClose, onChanged, toast }: Pag
   const general = isOrder ? d.paid - receipts.reduce((s, x) => s + x.amount, 0) : 0;
   const facts = ([['Điện thoại', d.customer.phone], [shop ? 'Địa chỉ giao' : 'Địa chỉ', d.address], ['Hiệu lực đến', fmtDay(d.valid_until)], ['Hạn thanh toán', d.outstanding > 0 && fmtDay(d.due)], ['Nhân viên', [d.salesperson, shop && d.channel].filter(Boolean).join(' · ')], ['Ghi chú', d.note],
     ['Lý do hủy', d.reason], ['Từ báo giá', d.quote && <Link to={'/bao-gia?open=' + d.quote.id}>{d.quote.number}</Link>], ['Thành đơn', shop && d.orders?.length ? d.orders.map((o) => <Link key={o.id} to={'/don-hang?open=' + o.id}>{o.number} </Link>) : '']] satisfies Fact[]).filter(([, v]) => v);
-  return <><Modal sheet title={`${label} ${d.number}`} sub={<p className="muted small">{fmtDateTime(d.occurred_at)}</p>} onClose={onClose} footer={<>
+  const actions = <>
     <Menu items={more} />
     {open && d.remaining > 0 && <button className={'button' + (d.stage === 'delivered' ? ' primary' : '')} onClick={() => setSub('pay')}>Thu tiền</button>}
     {open && d.stage !== 'delivered' && <button className="button primary" onClick={() => setSub('deliver')}>Xuất kho</button>}
     {isOrder && d.status === 'draft' && <button className="button primary" disabled={busy} onClick={() => act('confirm', 'Đã xác nhận đơn, hàng được giữ cho khách.')}>Xác nhận đơn</button>}
     {agree && <button className="button primary" disabled={busy} onClick={() => act('accept', 'Khách đã đồng ý, đã tính vào doanh số chốt.')}>Khách đồng ý</button>}
     {convertible && <button className="button primary" disabled={busy} onClick={() => act('convert')}>Chuyển thành đơn</button>}
-  </>}>
+  </>;
+  const forms = <>{slip}
+  {sub === 'ship' && <ShipmentForm order={d} config={config} onClose={() => setSub(null)} onSaved={(h) => done(`Đã tạo vận đơn ${h.number}.`)} />}
+  {sub === 'deliver' && <DeliverForm order={d} config={config} onClose={() => setSub(null)} onDone={() => done('Đã xuất kho, tồn kho và công nợ đã cập nhật.')} />}
+  {sub === 'pay' && <ReceiptForm config={config} customerId={d.customer_id} order={d} onClose={() => setSub(null)} onSaved={(r) => done(`Đã lưu ${r.number}.`)} />}
+  {sub === 'cancel' && <CancelForm doc={d} onClose={() => setSub(null)} onDone={() => done('Đã hủy đơn.')} />}</>;
+  if (inPane) return <><DocPane doc={d} kind={kind} config={config} actions={actions} onClose={onClose} edit={editable && can('sell') ? `${BASE[kind]}/${d.id}/sua` : ''} error={err} history={history} general={general} facts={facts} link={link && <link.Shown doc={d} config={config} />} />
+    <PrintDoc doc={d} kind={kind} config={config} />{forms}</>;
+  return <><Modal sheet title={`${label} ${d.number}`} sub={<p className="muted small">{fmtDateTime(d.occurred_at)}</p>} onClose={onClose} footer={actions}>
     <div className="no-print">
       <div className="sheet-hero"><div><Link to={'/khach-hang?open=' + d.customer_id}>{d.customer.name}</Link><strong>{fmtMoney(d.total)}<small> {config.currency.symbol}</small></strong></div>{!open && <State tone={TONES[d.stage]}>{stageName(kind, d.stage, shop)}</State>}</div>
       {link && <link.Shown doc={d} config={config} />}
@@ -163,11 +177,7 @@ export function SalesDetail({ kind, id, config, onClose, onChanged, toast }: Pag
       {facts.length > 0 && <><h3>Thông tin</h3><Info rows={facts} /></>}
     </div>
     <PrintDoc doc={d} kind={kind} config={config} />
-  </Modal>{slip}
-  {sub === 'ship' && <ShipmentForm order={d} config={config} onClose={() => setSub(null)} onSaved={(h) => done(`Đã tạo vận đơn ${h.number}.`)} />}
-  {sub === 'deliver' && <DeliverForm order={d} config={config} onClose={() => setSub(null)} onDone={() => done('Đã xuất kho, tồn kho và công nợ đã cập nhật.')} />}
-  {sub === 'pay' && <ReceiptForm config={config} customerId={d.customer_id} order={d} onClose={() => setSub(null)} onSaved={(r) => done(`Đã lưu ${r.number}.`)} />}
-  {sub === 'cancel' && <CancelForm doc={d} onClose={() => setSub(null)} onDone={() => done('Đã hủy đơn.')} />}</>;
+  </Modal>{forms}</>;
 }
 
 const TABS: Record<DocKind, Tab[]> = { order: [['', 'Tất cả'], ['open', 'Cần giao'], ['delivered', 'Đã giao'], ['returned', 'Có trả hàng'], ['draft', 'Nháp'], ['cancelled', 'Đã hủy']],
@@ -175,32 +185,30 @@ const TABS: Record<DocKind, Tab[]> = { order: [['', 'Tất cả'], ['open', 'C�
 
 /** What a paper is worth after returns; quotes have none. */
 const netOf = (d: DocRow) => d.kind === 'order' ? d.net : d.total;
-export function SalesList({ kind, config, toast }: PageProps & { kind: DocKind }) {
-  const query = new URLSearchParams(useLocation().split('?')[1]); const openId = query.get('open'); const initial = query.get('stage') ?? '';
-  const isOrder = kind === 'order'; const label = config.labels[kind]; const shop = config.salesPages;
-  const [q, setQ] = useState(''); const [stage, setStage] = useState(initial); const [f, setF] = useState({ time: null as DateRange | null, payment: '', customer: '', salesperson: '', channel: '', warehouse: '' });
-  const [open, setOpen] = useState(openId);
-  useEffect(() => setOpen(openId), [openId]);
-  useEffect(() => { if (initial) setStage(initial); }, [initial]);
-  const { data: customers } = useApi(customerList); const { data: warehouses } = useApi(warehouseList);
-  const [from, to] = dateRange(f.time);
-  const params = { ...f, time: '', stage, q, from, to };
+export function SalesList(props: PageProps & { kind: DocKind }) {
+  const alone = useAlone(); const leave = useLeave(); const { kind } = props;
+  if (alone) return <Beside><SalesDetail key={alone} {...props} id={alone} onChanged={() => {}} onClose={() => leave(BASE[kind])} /></Beside>;
+  return <SalesLists {...props} />;
+}
+/** What the list is narrowed down to stays when another layout draws it. */
+function SalesLists(props: PageProps & { kind: DocKind }) {
+  const { kind, config } = props; const filters = useDocFilters(kind, config);
+  return isDense() ? <Ledger {...props} filters={filters} base={BASE[kind]} tabs={TABS[kind]} /> : <SalesTable {...props} filters={filters} />;
+}
+const waits = (d: DocRow) => ['confirmed', 'partial', 'sent'].includes(d.stage);
+function SalesTable({ kind, config, toast, filters }: PageProps & { kind: DocKind; filters: DocFilters }) {
+  const isOrder = kind === 'order'; const label = config.labels[kind]; const shop = config.salesPages; const open = useOpen(BASE[kind]);
+  const { q, setQ, stage, setStage, f, setF, params, fields } = filters;
   const [limit, setLimit] = useState(100); useEffect(() => setLimit(100), [JSON.stringify(params)]);
   const { data, error, reload } = useApi(docs(kind, { ...params, limit }));
   const n: Record<string, number> = data?.stages ?? {}; const counts: Record<string, number | undefined> = { '': n.all, open: (n.confirmed ?? 0) + (n.partial ?? 0) };
-  const fields: FilterField<typeof f>[] = [
-    { key: 'time', label: 'Thời gian', type: 'daterange' },
-    ...(isOrder ? [{ key: 'payment' as const, label: 'Thanh toán', type: 'segmented' as const, options: [...Object.entries(PAYMENT), ['late', 'Nợ quá hạn']] as Choice[] }] : []),
-    { key: 'customer', label: config.labels.customer, type: 'select', options: (customers ?? []).map((c) => [c.id, c.name]) },
-    { key: 'salesperson', label: 'Nhân viên bán', type: 'select', options: config.salespeople.map((s) => [s, s]) },
-    ...(shop ? [{ key: 'channel' as const, label: 'Kênh bán', type: 'select' as const, options: config.channels.map((s): Choice => [s, s]) }] : []),
-    ...(isOrder && warehouses && warehouses.length > 1 ? [{ key: 'warehouse' as const, label: config.labels.warehouse, type: 'select' as const, options: warehouses.map((w): Choice => [w.id, w.name]) }] : []),
-  ];
   return <>
     <PageHead title={label}>
       {isOrder && can('reports') && <button className="button" onClick={() => void download(ordersCsv(params), 'don-hang.csv').catch((e: unknown) => toast(message(e), 'error'))}>Xuất Excel</button>}
-      {can('sell') && <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link>}</PageHead>
-    <List name={isOrder ? 'l-order' : 'l-quote'} rows={data?.rows} error={error} onOpen={(d) => setOpen(d.id)} count={data?.count} onMore={() => setLimit(limit + 200)}
+      {can('sell') && <Link className={'button primary' + (kind === 'quote' ? ' in-dock' : '')} to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link>}</PageHead>
+    <List name={isOrder ? 'l-order' : 'l-quote'} rows={data?.rows} error={error} onOpen={(d) => open.open(d.id)} count={data?.count} onMore={() => setLimit(limit + 200)} pick={open}
+      mini={(d) => ({ image: shop && <Photo item={d.goods.find((g) => g.image) ?? null} config={config} />, title: d.customer_name, value: fmtMoney(netOf(d)), sub: [d.goods[0]?.name, d.line_count > 1 && `+${d.line_count - 1} món`].filter(Boolean).join(', ') || d.number,
+        note: d.late_days > 0 ? `Nợ trễ ${d.late_days} ngày` : d.expected_at && waits(d) && d.expected_at < ymd(new Date()) ? 'Trễ hẹn giao' : stageName(kind, d.stage, shop), tone: d.late_days > 0 || (d.expected_at && waits(d) && d.expected_at < ymd(new Date())) ? 'late' : waits(d) ? 'wait' : '' })}
       tabs={{ label: 'Trạng thái', value: stage, onChange: setStage, tabs: TABS[kind].map(([k, l]) => [k, k === 'accepted' ? stageName(kind, k, shop) ?? l : l, data ? counts[k] ?? n[k] ?? 0 : undefined]) }}
       search={{ q, onQ: setQ, placeholder: 'Tìm số, khách, SĐT, ghi chú', values: f, onChange: setF, fields }}
       group={byDay((list: DocRow[]) => { const live = list.filter((d) => !['draft', 'cancelled', 'rejected'].includes(d.stage)); return live.length ? fmtMoney(live.reduce((s, d) => s + netOf(d), 0)) : ''; }, more(data))}
@@ -214,7 +222,7 @@ export function SalesList({ kind, config, toast }: PageProps & { kind: DocKind }
       ]}
       foot={data && [`${data.count.toLocaleString('vi-VN')} ${label.toLowerCase()}`, isOrder && data.outstanding > 0 && ['Khách còn nợ', fmtMoney(data.outstanding)], ['Tổng', fmtMoney(data.total)]]}
       none={{ icon: 'order', title: `Chưa có ${label.toLowerCase()} nào`, note: isOrder ? 'Đơn bán tại quầy và đơn tạo ở đây đều nằm trong trang này.' : shop ? 'Lập báo giá, gửi khách, rồi chuyển thành đơn khi khách đồng ý.' : 'Lập báo giá, gửi khách, rồi bấm Khách đồng ý khi chốt được.', action: can('sell') && <Link className="button primary" to={BASE[kind] + '/moi'}>Tạo {label.toLowerCase()}</Link> }} />
-    {open && <SalesDetail key={open} kind={kind} id={open} config={config} toast={toast} onChanged={reload} onClose={() => { setOpen(null); if (openId) navigate(BASE[kind]); }} />}
+    {open.id && <Beside><SalesDetail key={open.id} kind={kind} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} /></Beside>}
   </>;
 }
 
@@ -235,23 +243,29 @@ export function SalesForm({ kind, id, config, toast }: PageProps & { kind: DocKi
   const isOrder = kind === 'order'; const label = config.labels[kind]; const link = useContext(PaperLinks); const shop = config.salesPages; // the CRM alone keeps no stock, debts or price books
   const { data: warehouses } = useApi(warehouseList); const { data: customers, reload: reloadCustomers } = useApi(customerList);
   const { data: kept } = useApi(shop ? bookList : null); const books = shop ? kept : NONE;
-  const { data: existing, error: loadError } = useApi(id ? docView(kind, id) : null);
+  const loc = useLocation(); const leave = useLeave(); const copy = id ? null : new URLSearchParams(loc.split('?')[1]).get('copy');
+  const { data: existing, error: loadError } = useApi(id || copy ? docView(kind, id ?? copy!) : null);
   const [doc, setDoc] = useState<FormDoc | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [adding, setAdding] = useState(false); const [shown, setShown] = useState<string[]>([]);
   const [pay, setPay] = useState({ amount: 0, method: config.paymentMethods[0] ?? '' });
-  const { data: stock } = useApi(doc?.warehouse_id ? sellable(doc.warehouse_id) : null);
+  const { data: stock } = useApi(doc?.warehouse_id ? sellable(doc.warehouse_id) : null); const held = useKept(doc);
   useEffect(() => {
-    if (doc) return;
-    if (id && existing) setDoc({ ...existing, warehouse_id: existing.warehouse_id ?? '', occurred_at: toLocalInput(existing.occurred_at), link: link?.of(existing) });
-    if (!id && warehouses && customers && books) {
-      const address = new URLSearchParams(window.location.search); const c = customers.find((x) => x.id === address.get('customer'));
-      setDoc({ customer_id: c?.id ?? '', address: c?.address ?? '', book_id: bookFor(books, c)?.id ?? '', term_days: c?.term_days ?? config.defaultTermDays, warehouse_id: warehouses.find((w) => w.active)?.id ?? '', salesperson: link?.seller(config) ?? '', link: link?.start(c ? address : null), channel: shop ? config.channels[0] ?? '' : '', note: '',
-        discount: 0, tax_rate: config.defaultTaxRate, fee: 0, expected_at: '', valid_until: ymd(new Date(Date.now() + config.quoteValidDays * 864e5)), occurred_at: toLocalInput(), lines: [] });
+    if (doc) return; const typed = held.take(); if (typed) { setDoc(typed); return; }
+    if (id && existing) setDoc(held.clean({ ...existing, warehouse_id: existing.warehouse_id ?? '', occurred_at: toLocalInput(existing.occurred_at), link: link?.of(existing) }));
+    if (!id && warehouses && customers && books && (!copy || existing)) {
+      const address = new URLSearchParams(loc.split('?')[1]); const c = customers.find((x) => x.id === address.get('customer'));
+      const fresh: FormDoc = { customer_id: c?.id ?? '', address: c?.address ?? '', book_id: bookFor(books, c)?.id ?? '', term_days: c?.term_days ?? config.defaultTermDays, warehouse_id: warehouses.find((w) => w.active)?.id ?? '', salesperson: link?.seller(config) ?? '', link: link?.start(c ? address : null), channel: shop ? config.channels[0] ?? '' : '', note: '',
+        discount: 0, tax_rate: config.defaultTaxRate, fee: 0, expected_at: '', valid_until: ymd(new Date(Date.now() + config.quoteValidDays * 864e5)), occurred_at: toLocalInput(), lines: [] };
+      setDoc(copy && existing ? { ...fresh, customer_id: existing.customer_id, address: existing.address, book_id: existing.book_id ?? '', term_days: existing.term_days, warehouse_id: existing.warehouse_id ?? fresh.warehouse_id, salesperson: existing.salesperson, channel: existing.channel, note: existing.note, discount: existing.discount, tax_rate: existing.tax_rate, fee: existing.fee,
+        lines: existing.lines.map(({ id: _, ...l }) => ({ ...l, fixed: true })) } : held.clean(fresh)); // a copy keeps its prices, everything else starts anew
     }
   }, [existing, warehouses, customers, books]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'F3') { e.preventDefault(); document.getElementById('item-picker')?.focus(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'F3') { e.preventDefault(); [...document.querySelectorAll<HTMLElement>('#item-picker')].find((x) => x.offsetParent)?.focus(); } };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  usePasteLines(isDense(), stock, toast, (lines) => setDoc((d) => d && { ...d, lines: lines.reduce((all, { item, ...typed }) => { const at = all.findIndex((l) => l.item_id === item.id); const price = linePrice(item, books?.find((b) => b.id === d.book_id), customers?.find((c) => c.id === d.customer_id), config);
+    const line = { ...(all[at] ?? { item_id: item.id, code: item.code, name: item.name, unit: item.unit, note: '', image: item.image, category: item.category, ...price }), ...typed, ...((typed.unit_price ?? typed.discount_pct) !== undefined && { fixed: true }) }; return at < 0 ? [...all, line] : all.map((l, i) => i === at ? line : l); }, d.lines) }));
 
   if (loadError) return <p className="form-error">{loadError}</p>;
   if (!doc) return <p className="muted" data-wait>Đang tải…</p>;
@@ -281,12 +295,12 @@ export function SalesForm({ kind, id, config, toast }: PageProps & { kind: DocKi
         occurred_at: new Date(occurred_at).toISOString(), ...(isOrder && action !== 'draft' && pay.amount > 0 && { pay: [pay] }),
         lines: doc.lines.map(({ item_id, qty, unit_price, discount_pct, note }) => ({ item_id, qty, unit_price, discount_pct: Number(discount_pct) || 0, note })) });
       toast({ draft: `Đã lưu nháp ${out.number}.`, send: `Đã lưu ${out.number}, trạng thái đã gửi.`, confirm: `${out.number} đã xác nhận, hàng được giữ cho khách.`, deliver: `${out.number} đã xuất kho, tồn kho và công nợ đã cập nhật.` }[action]);
-      navigate(`${BASE[kind]}?open=${out.id}`);
+      leave(`${BASE[kind]}?open=${out.id}`);
     } catch (e) { setError(message(e)); setBusy(false); }
   }
   const ready = !busy && doc.lines.length > 0 && doc.customer_id !== '';
   return <>
-    <PageHead title={(id ? 'Sửa ' : 'Tạo ') + label.toLowerCase() + (doc.number ? ' ' + doc.number : '')}><Link className="button" to={BASE[kind] + (id ? '?open=' + id : '')}>Quay lại</Link></PageHead>
+    <PageHead title={(id ? 'Sửa ' : 'Tạo ') + label.toLowerCase() + (doc.number ? ' ' + doc.number : '')}>{!isDense() && <Link className="button" to={BASE[kind] + (id ? '?open=' + id : '')}>Quay lại</Link>}{isDense() && <p className="paste-hint">Copy trong Excel các cột <b>Mã hàng, Số lượng, Đơn giá, CK %</b> rồi bấm <kbd>Ctrl+V</kbd> ở trang này</p>}</PageHead>
     <div className="doc-form">
       <div className="form-main">
         <section className="card lines-card">

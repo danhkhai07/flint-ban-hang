@@ -8,7 +8,7 @@ import type { App } from '../../shared/types.gen';
 import type { MenuSection } from './sections';
 
 interface Bar { within: (path: string) => boolean; open: string; setOpen: (label: string) => void; Mark?: ComponentType<{ section: MenuSection }> }
-function Entry({ section, on, within, open, setOpen, right, Mark }: Bar & { section: MenuSection; on: boolean; right?: boolean }) {
+export function Entry({ section, on, within, open, setOpen, right, Mark }: Bar & { section: MenuSection; on: boolean; right?: boolean }) {
   const label = <><Icon name={section.icon} size={18} /><span>{section.label}</span>{Mark && <Mark section={section} />}</>;
   const [only, more] = section.links;
   if (only && !more) return <li><Link to={only[0]} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>{label}</Link></li>;
@@ -20,7 +20,8 @@ function Entry({ section, on, within, open, setOpen, right, Mark }: Bar & { sect
   </li>;
 }
 
-export default function TopMenu({ config, sections, current, within, me, order, action, Mark }: { config: App; sections: MenuSection[]; current: MenuSection | undefined; me: ReactNode; order: string[]; action: ReactNode } & Pick<Bar, 'within' | 'Mark'>) {
+/** Which menu is open. It closes with Escape, and when something else is chosen. */
+export function useOpenMenu() {
   const [open, setOpen] = useState(''); const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -28,6 +29,11 @@ export default function TopMenu({ config, sections, current, within, me, order, 
     document.addEventListener('mousedown', away); document.addEventListener('focusin', away); window.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('focusin', away); window.removeEventListener('keydown', esc); };
   }, [open]);
+  return { open, setOpen, box };
+}
+
+export default function TopMenu({ config, sections, current, within, me, order, action, Mark }: { config: App; sections: MenuSection[]; current: MenuSection | undefined; me: ReactNode; order: string[]; action: ReactNode } & Pick<Bar, 'within' | 'Mark'>) {
+  const { open, setOpen, box } = useOpenMenu();
   const entry = (x: MenuSection, right = false) => <Entry key={x.label} section={x} on={x === current} {...{ within, open, setOpen, right, Mark }} />;
   const main = order.map((icon) => sections.find((x) => x.icon === icon)).filter((x) => x !== undefined); const setup = sections.find((x) => x.icon === 'gear');
   return <header className="topmenu" ref={box}>

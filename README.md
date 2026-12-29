@@ -28,7 +28,7 @@ Cài lên máy chủ của khách, đăng nhập lần đầu, HTTPS, sao lưu, 
 | `FLINT_CONFIG` | File cấu hình của khách (mặc định `configs/ban-hang/config.json`) |
 | `FLINT_DB` | File SQLite (mặc định `flint.sqlite`). File của bản JavaScript trước đây mở được luôn, nhớ sao lưu trước |
 | `FLINT_TRUST_PROXY=1` | Khi chạy sau Caddy, Nginx hoặc Cloudflare Tunnel |
-| `FLINT_BASE` | Đặt trang ở một đường dẫn con, ví dụ `/kho` |
+| `FLINT_BASE` | Đặt trang ở một đường dẫn con, ví dụ `/ban-hang` |
 | `FLINT_COOKIE` | Tên cookie đăng nhập. Đặt khác nhau khi nhiều bản chạy chung một địa chỉ |
 | `FLINT_BACKUPS`, `FLINT_BACKUP_KEEP` | Thư mục sao lưu và số bản giữ lại (mặc định 14). `off` để tắt |
 | `FLINT_BACKUP_HOOK` | Chương trình nhận đường dẫn của mỗi bản sao lưu mới, để chép sang máy khác |
@@ -53,7 +53,7 @@ Lệnh này tạo thư mục khách mới từ `configs/ban-hang` và bỏ dữ 
 
 ### Hai kiểu giao diện
 
-`"layout"` trong cấu hình chọn vị trí menu, đổi được ở trang Cấu hình, mục Vị trí menu. Nghiệp vụ và dữ liệu của hai kiểu là một.
+`"layout"` trong cấu hình chọn một trong sáu bố cục, đổi được ở xấp ảnh góc phải đầu mỗi trang (người có quyền Cấu hình mới thấy) hoặc ở trang Cấu hình, mục Bố cục: `side` menu trái, `top` menu ngang, `tiles` ô lớn, `split` danh sách và chi tiết, `grid` bảng dày nhiều tab, `dock` thanh nổi. Nghiệp vụ và dữ liệu của cả sáu là một.
 
 | Giá trị | Giao diện |
 | --- | --- |

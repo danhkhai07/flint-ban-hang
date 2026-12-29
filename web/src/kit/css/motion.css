@@ -8,8 +8,8 @@
 .photo { transition: opacity .2s; }
 
 /* opening and leaving */
-.drop-in { transform-origin: 50% 0; animation: drop .2s var(--out); } @keyframes drop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
-.menu-list { transform-origin: 20% 100%; } .filter-panel { transform-origin: 90% 0; }
+.drop-in { transform-origin: 50% 0; animation: drop .2s var(--out); } @keyframes drop { from { opacity: 0; transform: translateY(var(--drop-from, -6px)) scale(.98); } }
+.filter-panel { transform-origin: 90% 0; }
 .toast { animation: toast .34s var(--out); } @keyframes toast { from { opacity: 0; transform: translate(-50%, 16px); } }
 .overlay { animation: fade .18s ease-out; } .overlay .modal { animation: rise .3s var(--out); } .side-sheet .modal { animation: slide .34s var(--out); }
 @keyframes fade { from { opacity: 0; } } @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.985); } } @keyframes slide { from { transform: translateX(100%); } }

@@ -12,22 +12,24 @@ function ghostOf(el: HTMLElement, parent: Element) {
   el.querySelectorAll<Typed>('input, select, textarea').forEach((x, i) => { const to = inputs[i]; if (to && x.type !== 'file') to.value = x.value; });
   [copy, ...copy.querySelectorAll('[id], [name]')].forEach((x) => { x.removeAttribute('id'); x.removeAttribute('name'); });
   copy.setAttribute(GHOST, ''); copy.setAttribute('aria-hidden', 'true'); copy.inert = true; parent.append(copy);
+  const over = copy.querySelectorAll<HTMLElement>('[popover]'); [el, ...el.querySelectorAll<HTMLElement>('[popover]')].forEach((x, i) => { if (x.popover && x.matches(':popover-open')) (i ? over[i - 1] : copy)?.showPopover(); }); // a copy starts closed
   const from = el.querySelector('.modal-body'); const to = copy.querySelector('.modal-body'); if (from && to) to.scrollTop = from.scrollTop;
   return copy;
 }
 
 // A page replaces the one before it in a single step. While its first rows are on their way the old page stays in view, for a quarter of a second at most.
 const WAITS = '[data-wait]'; const opened = new Set<string>(); let leaving: HTMLElement | null = null;
-export function Page({ path, children }: { path: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null); const [seen] = useState(() => opened.has(path));
+/** `still`: a page behind or in front of others in tabs just appears. */
+export function Page({ path, still = false, children }: { path: string; still?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null); const [seen] = useState(() => opened.has(path)); const now = useRef(still); now.current = still;
   useLayoutEffect(() => {
-    const el = ref.current!; const old = leaving; let timer: number | undefined; let watch: MutationObserver | undefined; opened.add(path); leaving = null;
+    const el = ref.current!; const old = leaving; let timer: number | undefined; let watch: MutationObserver | undefined; opened.add(path); leaving = null; if (now.current) old?.remove();
     const show = () => { clearTimeout(timer); watch?.disconnect(); old?.remove(); el.hidden = false; };
-    if (old && el.querySelector(WAITS)) {
+    if (old && !now.current && el.querySelector(WAITS)) {
       old.inert = true; old.setAttribute('aria-hidden', 'true'); old.setAttribute(HELD, ''); el.before(old); el.hidden = true;
       watch = new MutationObserver(() => { if (!el.querySelector(WAITS)) show(); }); watch.observe(el, { childList: true, subtree: true }); timer = window.setTimeout(show, 250);
     }
-    return () => { const shown = el.hidden ? old : el; show(); leaving = shown; queueMicrotask(() => { if (leaving === shown) leaving = null; }); };
+    return () => { const shown = el.hidden ? old : el; show(); if (now.current) return; leaving = shown; queueMicrotask(() => { if (leaving === shown) leaving = null; }); };
   }, []);
   return <div className="page" ref={ref} data-seen={seen || undefined}>{children}</div>;
 }

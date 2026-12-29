@@ -7,6 +7,21 @@ import Overview from '../../domains/sales/Overview';
 import { Icon } from '../../kit/icons';
 import { Link } from '../../shared/router';
 import { can } from '../../shared/session';
+import { LAYOUTS, layoutNow } from '../../kit/layout';
+import Frame from './Frame';
+import GridTabs from './GridTabs';
+import { DockHome, TilesHome } from './Homes';
+import LayoutPicker from './LayoutPicker';
+import { PILE } from './looks';
+import PhoneBar from './PhoneBar';
+import { regroup } from './sections';
+import type { RouteProps } from '../common/sections';
+import './css/frame.css';
+import './css/homes.css';
+import './css/pane.css';
+import './css/dense.css';
+import './css/phone.css';
+import './css/pile.css';
 import type { App } from '../../shared/types.gen';
 
 const sections = (config: App): MenuSection[] => {
@@ -21,9 +36,11 @@ const sections = (config: App): MenuSection[] => {
   ];
 };
 
+const Home = (props: RouteProps) => layoutNow() === 'tiles' ? <TilesHome {...props} /> : layoutNow() === 'dock' ? <DockHome {...props} /> : <Overview {...props} />;
 const banHang: Product = {
-  sections, till: () => true, order: ['home', 'box', 'order', 'users', 'doc'], visitors: () => ['owner', 'manager', 'cashier', 'stock'],
-  route: (path, props) => path === '/' ? <Overview {...props} /> : path === '/khach-hang' ? <Customers {...props} /> : path === '/cau-hinh' ? <Settings {...props} /> : shopRoute(path, props),
+  layouts: LAYOUTS.map((l) => l.id), pile: PILE, Frame, Tabs: GridTabs, Phone: PhoneBar,
+  sections: (config) => regroup(sections(config)), till: () => true, order: ['home', 'box', 'order', 'users', 'doc'], visitors: () => ['owner', 'manager', 'cashier', 'stock'],
+  route: (path, props) => path === '/' ? <Home {...props} /> : path === '/bao-cao' ? <Overview {...props} /> : path === '/khach-hang' ? <Customers {...props} /> : path === '/cau-hinh' ? <Settings {...props} look={<LayoutPicker {...props} />} /> : shopRoute(path, props),
   Primary: ({ className, on }) => can('sell') && <Link to="/pos" className={className}><Icon name="pos" size={on === 'side' ? 20 : 18} />{on === 'bar' ? 'Bán hàng' : 'Bán tại quầy'}</Link>,
 };
 export default function Shell({ first }: { first: App }) { return <AppShell first={first} product={banHang} />; }

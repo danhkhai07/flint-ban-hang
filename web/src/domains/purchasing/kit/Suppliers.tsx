@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { DOC_TYPES, STATUS, statusTone } from '../../inventory/labels';
 import { useApi, message } from '../../../shared/api';
 import { fmtDate, fmtMoney, normalize } from '../../../shared/format';
-import { navigate, replaceUrl, useLocation } from '../../../shared/router';
+import { navigate } from '../../../shared/router';
+import { Beside, editOver, useAlone, useLeave, useOpen } from '../../../kit/pane';
 import { Link } from '../../../shared/router';
 import { PageHead, Modal, Field, Empty, MoneyInput, Tabs, useForm } from '../../../kit/ui';
-import { List, Person, State, Money, Entry, Info, ago } from '../../../kit/list';
+import { List, Person, State, Money, Entry, Info, ago, faceOf } from '../../../kit/list';
 import type { DateRange } from '../../../kit/filters';
 import type { PageProps } from '../../../kit/ui';
 import { dateRange } from '../../../kit/filters';
@@ -82,15 +83,18 @@ function SupplierDetail({ id, config, onClose, onEdit, onChanged, toast }: PageP
 }
 
 const areaOf = (s: SupplierView) => (s.address.split(',').at(-1) ?? '').trim();
-export default function Suppliers({ config, toast }: PageProps) {
-  const loc = useLocation();
-  const openId = new URLSearchParams(loc.split('?')[1]).get('open');
+function AloneSupplier({ id, config, toast }: PageProps & { id: string }) {
+  const leave = useLeave(); const [editing, setEditing] = useState<SupplierView | null>(null); const [version, setVersion] = useState(0);
+  return <Beside><SupplierDetail key={version} id={id} config={config} toast={toast} onChanged={() => {}} onClose={() => leave('/nha-cung-cap')} onEdit={setEditing} />
+    {editing && <SupplierForm supplier={editing} config={config} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion(version + 1); toast('Đã lưu nhà cung cấp.'); }} />}</Beside>;
+}
+export default function Suppliers(props: PageProps) { const alone = useAlone(); return alone ? <AloneSupplier key={alone} id={alone} {...props} /> : <SupplierTable {...props} />; }
+function SupplierTable({ config, toast }: PageProps) {
+  const open = useOpen('/nha-cung-cap'); const [version, setVersion] = useState(0);
   const { data, error, reload } = useApi(suppliers);
   const [q, setQ] = useState('');
   const [f, setF] = useState({ debt: '', active: '', activity: null as DateRange | null, area: '' });
   const [editing, setEditing] = useState<SupplierView | 'new' | null>(null);
-  const [viewing, setViewing] = useState(openId);
-  useEffect(() => setViewing(openId), [openId]);
   const [from, to] = dateRange(f.activity);
   const areas = [...new Set((data ?? []).map(areaOf).filter(Boolean))].sort();
   const rows = (data ?? []).filter((s) => (!f.debt || (f.debt === 'yes' ? s.payable > 0 : s.payable <= 0))
@@ -99,13 +103,16 @@ export default function Suppliers({ config, toast }: PageProps) {
     && normalize(`${s.code} ${s.name} ${s.phone} ${s.tax_code}`).includes(normalize(q)));
   return <>
     <PageHead title={config.labels.supplier}><button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.supplier.toLowerCase()}</button></PageHead>
-    <List name="l-supplier" rows={data && rows} error={error} onOpen={(s) => setViewing(s.id)}
+    <List name="l-supplier" rows={data && rows} error={error} onOpen={(s) => open.open(s.id)} pick={open}
       search={{ q, onQ: setQ, placeholder: 'Tìm tên, SĐT, mã, MST', values: f, onChange: setF, fields: [
         { key: 'debt', label: 'Công nợ', type: 'segmented', options: [['yes', 'Còn nợ'], ['no', 'Hết nợ']] },
         { key: 'activity', label: 'Giao dịch gần nhất', type: 'daterange' },
         { key: 'active', label: 'Trạng thái', type: 'segmented', options: [['true', 'Đang giao dịch'], ['false', 'Ngừng']] },
         { key: 'area', label: 'Khu vực', type: 'select', options: areas.map((a) => [a, a]) },
       ] }}
+      mini={(s) => ({ image: <i className="face" aria-hidden="true">{faceOf(s.name)}</i>, title: s.name, value: s.payable ? fmtMoney(Math.abs(s.payable)) : '', sub: s.phone || s.code, note: s.payable > 0 ? 'cần trả' : s.payable < 0 ? 'trả trước' : ago(s.last_activity) })}
+      dense={{ about: (s) => s.name, tools: [{ label: 'Sửa', keys: 'F2', run: (s) => setEditing(s) }], columns: [{ key: 'code', title: 'Mã', width: 84, value: (s) => s.code }, { key: 'name', title: config.labels.supplier, width: 280, value: (s) => s.name }, { key: 'phone', title: 'Điện thoại', width: 110, value: (s) => s.phone }, { key: 'contact', title: 'Người liên hệ', width: 150, value: (s) => s.contact }, { key: 'address', title: 'Địa chỉ', value: (s) => s.address }, { key: 'tax', title: 'Mã số thuế', width: 110, value: (s) => s.tax_code },
+        { key: 'bought', title: 'Tổng mua', width: 120, as: 'money', sum: true, value: (s) => s.purchased }, { key: 'debt', title: 'Nợ cần trả', width: 120, as: 'money', sum: true, value: (s) => s.payable }, { key: 'last', title: 'Nhập gần nhất', width: 100, mid: true, value: (s) => fmtDate(s.last_activity) }] }}
       columns={[
         { key: 'who', title: config.labels.supplier, at: 'main', cell: (s) => <Person name={s.name} sub={s.phone || s.code} tag={!s.active && <State>Ngừng</State>} /> },
         { key: 'last', title: 'Nhập gần nhất', cell: (s) => <span className="quiet">{ago(s.last_activity)}</span> },
@@ -114,10 +121,8 @@ export default function Suppliers({ config, toast }: PageProps) {
       ]}
       foot={data && [`${rows.length.toLocaleString('vi-VN')} ${config.labels.supplier.toLowerCase()}`, ['Nợ cần trả', fmtMoney(rows.reduce((t, s) => t + s.payable, 0))]]}
       none={{ icon: 'truck', title: `Chưa có ${config.labels.supplier.toLowerCase()} nào`, note: 'Thêm nơi cửa hàng nhập hàng để theo dõi công nợ phải trả.', action: <button className="button primary" onClick={() => setEditing('new')}>Thêm {config.labels.supplier.toLowerCase()}</button> }} />
-    {viewing && <SupplierDetail id={viewing} config={config} toast={toast} onChanged={reload}
-      onClose={() => { setViewing(null); if (openId) replaceUrl('/nha-cung-cap'); }}
-      onEdit={(s) => { setViewing(null); setEditing(s); }} />}
+    {open.id && <Beside><SupplierDetail key={open.id + version} id={open.id} config={config} toast={toast} onChanged={reload} onClose={open.close} onEdit={editOver(open, setEditing)} /></Beside>}
     {editing && <SupplierForm supplier={editing === 'new' ? null : editing} config={config} onClose={() => setEditing(null)}
-      onSaved={() => { setEditing(null); reload(); toast('Đã lưu nhà cung cấp.'); }} />}
+      onSaved={() => { setEditing(null); setVersion(version + 1); reload(); toast('Đã lưu nhà cung cấp.'); }} />}
   </>;
 }

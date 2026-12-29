@@ -58,7 +58,7 @@ func TestCostStaysHidden(t *testing.T) {
 	order := s.ok("tn", "POST", "/api/orders", s.sale(nil))
 	id := order["id"].(string)
 	seen := []any{order}
-	for _, p := range []string{"/api/orders", "/api/orders/" + id, "/api/items", "/api/items/" + s.A, "/api/stock", "/api/sales/stock", "/api/customers/" + s.customer} {
+	for _, p := range []string{"/api/orders", "/api/order-lines", "/api/orders/" + id, "/api/items", "/api/items/" + s.A, "/api/stock", "/api/sales/stock", "/api/customers/" + s.customer} {
 		_, out := s.ask("tn", "GET", p, nil)
 		seen = append(seen, out)
 	}

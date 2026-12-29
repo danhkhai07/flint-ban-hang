@@ -1,0 +1,40 @@
+/* The menu of a phone, see PhoneDock.tsx. Everything that stands at the bottom of a page keeps clear of it through --dock. */
+.dock { display: none; }
+@media (max-width: 820px) {
+  .app.has-dock { --dock: calc(78px + env(safe-area-inset-bottom)); } html:has(.has-dock) { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .has-dock > :is(.sidebar, .scrim) { display: none; } .has-dock .in-dock { display: none; }
+  .app.has-dock { grid-template-rows: 48px 1fr; } .app.has-dock > .topbar { position: static; padding: 0 16px; border: 0; background: none; color: var(--ink); } .has-dock > .topbar .brand { min-height: 44px; padding: 0; background: none; color: var(--ink); font-size: 1rem; } .has-dock > .topbar .brand img { height: 24px; filter: none; } .has-dock > .topbar .brand img + span { display: block; padding-left: 10px; border-left: 1px solid #cfd6e0; line-height: 1.3; }
+  .has-dock > .content { padding-top: 6px; padding-bottom: calc(var(--dock) + 26px); }
+
+  .dock { position: fixed; z-index: 30; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; max-width: 520px; margin-inline: auto; transition: transform .3s var(--out), opacity .2s, visibility .3s; }
+  .dock[data-hidden], .dragging .dock, body:has(.filter-panel:not([data-ghost])) .dock { visibility: hidden; opacity: 0; transform: translateY(calc(100% + 24px)); }
+  /* glass: what passes under the bar shows through, blurred */
+  .tabbar { position: relative; flex: 1; min-width: 0; display: flex; padding: 5px; border-radius: 99px; background: #ffffffcc; box-shadow: inset 0 0 0 1px #ffffffb3, 0 0 0 1px #14213a0f, 0 8px 28px #14213a2b; backdrop-filter: blur(22px) saturate(180%); }
+  .tabbar > :is(a, button) { position: relative; z-index: 1; flex: 1 1 auto; display: grid; justify-items: center; gap: 1px; min-width: 44px; min-height: 48px; padding: 6px 2px 5px; border: 0; border-radius: 99px; background: none; color: #46536a; font-size: .75rem; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: color .2s; }
+  .tabbar > a:hover { text-decoration: none; } .tabbar > [data-on] { color: var(--accent-ink); font-weight: 600; } .tabbar :focus-visible { outline-offset: -3px; }
+  .tabbar .thumb { border-radius: 99px; background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: inset 0 0 0 1px #ffffff80; transition: transform .46s cubic-bezier(.3, 1.25, .45, 1), width .32s var(--out), opacity .15s; }
+  .tabbar .late-count { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 17px; height: 17px; margin: 0; padding: 0 4px; font-size: .68rem; box-shadow: 0 0 0 2px #fff; }
+
+  .dock-add { position: relative; flex: none; } .dock-plus { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 8px 22px -4px color-mix(in srgb, var(--accent) 60%, transparent); cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .12s, background-color .16s; } .dock-plus:active { transform: scale(.94); } .dock-plus .icon { transition: transform .32s cubic-bezier(.3, 1.4, .45, 1); } .dock-plus[aria-expanded="true"] .icon { transform: rotate(135deg); }
+  .dock-dim { position: fixed; inset: 0; background: #0f1a2a59; opacity: 0; visibility: hidden; touch-action: none; transition: opacity .2s, visibility .2s; } .dock[data-adding] .dock-dim { opacity: 1; visibility: visible; } .dock[data-adding] .tabbar { z-index: -1; }
+  /* one panel that grows out of the button, its lines a moment later */
+  .dock-menu { position: absolute; right: 0; bottom: calc(100% + 12px); display: grid; min-width: 232px; padding: 8px; border-radius: 24px; background: #fff; box-shadow: var(--pop); transform-origin: calc(100% - 28px) calc(100% + 40px); animation: grow-out .34s cubic-bezier(.3, 1.25, .45, 1); }
+  .dock-menu button { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 18px 0 6px; border: 0; border-radius: 17px; background: none; color: var(--ink); font-size: 1rem; font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; animation: line-in .26s var(--out) backwards; } .dock-menu button:active { background: var(--tint); } .dock-menu i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 13%, white); color: var(--accent-ink); }
+  @keyframes grow-out { from { opacity: 0; transform: scale(.18); } } @keyframes line-in { from { opacity: 0; transform: translateY(12px); } }
+
+  /* what stands at the bottom of a page or over it */
+  .has-dock .board { height: calc(100dvh - 328px); min-height: 340px; }
+  body:has(.has-dock):not(.modal-open) .toast { bottom: calc(82px + env(safe-area-inset-bottom)); } .has-dock .save-bar { bottom: calc(var(--dock) + 4px); } body:has(.has-dock) .ring { bottom: calc(82px + env(safe-area-inset-bottom)); }
+}
+/* a tap moves the icon once, each in its own way */
+.lively { display: block; } .lively path { transform-box: fill-box; transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .play.i-home svg { animation: hop .36s var(--out); } @keyframes hop { 35% { transform: translateY(-3px) scale(1.06, .98); } 70% { transform: translateY(0) scale(1.05, .94); } }
+  .play.i-target path:first-child { animation: ripple .4s ease-out; } .play.i-target path:last-child { animation: beat .4s ease-out; } @keyframes ripple { 45% { transform: scale(1.16); opacity: .55; } } @keyframes beat { 25% { transform: scale(.45); } 65% { transform: scale(1.35); } }
+  .play.i-calendar svg { transform-origin: 50% 25%; animation: page-turn .4s ease-in-out; } .play.i-calendar path:nth-child(2) { animation: page-line .4s ease-in-out; } @keyframes page-turn { 45% { transform: perspective(60px) rotateX(-72deg); opacity: .7; } 78% { transform: perspective(60px) rotateX(14deg); } } @keyframes page-line { 45% { opacity: 0; } }
+  .play.i-users path { animation: nod .36s ease-in-out; } .play.i-users path:nth-child(2), .play.i-users path:nth-child(4) { animation: none; } .play.i-users path:nth-child(3) { animation-delay: .06s; animation-duration: .32s; } @keyframes nod { 40% { transform: translateY(2.2px); } 75% { transform: translateY(-.8px); } }
+  .play.i-menu path { animation: shuffle .32s ease-in-out; } .play.i-menu path:nth-child(2) { animation-direction: reverse; animation-name: shuffle-back; } @keyframes shuffle { 45% { transform: translateX(2.4px); } } @keyframes shuffle-back { 45% { transform: translateX(-2.4px); } }
+}
+@media (prefers-reduced-motion: reduce) { .dock-menu, .dock-menu button { animation-name: fade; animation-delay: 0s !important; } }
+@media (max-width: 820px) and (prefers-reduced-transparency: reduce) { .tabbar { background: #fff; backdrop-filter: none; } }
+@media print { .dock { display: none !important; } }
